@@ -1,0 +1,181 @@
+# ---------------------------------------------------------------
+# Grain Dashboard configuration
+# Edit this file to add commodities, locations and settings.
+# API keys / passwords go in secrets.yaml (NOT this file).
+# ---------------------------------------------------------------
+
+# Where prices come from: "yahoo" (free, ~10-15 min delayed),
+# "barchart" (needs API key in secrets.yaml), or "demo" (fake data, no internet).
+data_provider: yahoo
+
+# If the main provider fails, show demo data instead of an empty screen.
+fallback_to_demo: true
+
+# How often the Market Board refreshes itself while open (seconds). 0 = off.
+auto_refresh_seconds: 300
+
+# How many contract months to list per commodity on the detail page.
+contracts_to_show: 8
+
+# ---------------------------------------------------------------
+# Commodities
+#   root:      exchange symbol root
+#   exchange:  Yahoo suffix (CBT = CBOT, NYM = NYMEX, CME = CME)
+#   months:    listed contract month codes
+#   divisor:   raw exchange price / divisor = display price
+#              (grain futures trade in cents/bu, so 100 -> $/bu)
+#   unit:      display unit
+#   bushel:    true for grains; used for basis math
+# Month codes: F=Jan G=Feb H=Mar J=Apr K=May M=Jun N=Jul Q=Aug U=Sep V=Oct X=Nov Z=Dec
+# ---------------------------------------------------------------
+commodities:
+  corn:
+    name: Corn
+    root: ZC
+    exchange: CBT
+    months: [H, K, N, U, Z]
+    divisor: 100
+    unit: "$/bu"
+    bushel: true
+  soybeans:
+    name: Soybeans
+    root: ZS
+    exchange: CBT
+    months: [F, H, K, N, Q, U, X]
+    divisor: 100
+    unit: "$/bu"
+    bushel: true
+  wheat_srw:
+    name: Chicago Wheat (SRW)
+    root: ZW
+    exchange: CBT
+    months: [H, K, N, U, Z]
+    divisor: 100
+    unit: "$/bu"
+    bushel: true
+  wheat_hrw:
+    name: KC Wheat (HRW)
+    root: KE
+    exchange: CBT
+    months: [H, K, N, U, Z]
+    divisor: 100
+    unit: "$/bu"
+    bushel: true
+  soymeal:
+    name: Soybean Meal
+    root: ZM
+    exchange: CBT
+    months: [F, H, K, N, Q, U, V, Z]
+    divisor: 1
+    unit: "$/ton"
+    bushel: false
+  soyoil:
+    name: Soybean Oil
+    root: ZL
+    exchange: CBT
+    months: [F, H, K, N, Q, U, V, Z]
+    divisor: 1
+    unit: "¢/lb"
+    bushel: false
+  crude:
+    name: Crude Oil (WTI)
+    root: CL
+    exchange: NYM
+    months: [F, G, H, J, K, M, N, Q, U, V, X, Z]
+    divisor: 1
+    unit: "$/bbl"
+    bushel: false
+  diesel:
+    name: ULSD Diesel
+    root: HO
+    exchange: NYM
+    months: [F, G, H, J, K, M, N, Q, U, V, X, Z]
+    divisor: 1
+    unit: "$/gal"
+    bushel: false
+  natgas:
+    name: Natural Gas
+    root: NG
+    exchange: NYM
+    months: [F, G, H, J, K, M, N, Q, U, V, X, Z]
+    divisor: 1
+    unit: "$/MMBtu"
+    bushel: false
+  live_cattle:
+    name: Live Cattle
+    root: LE
+    exchange: CME
+    months: [G, J, M, Q, V, Z]
+    divisor: 1
+    unit: "¢/lb"
+    bushel: false
+
+# Overbought / oversold badge on each tile (Relative Strength Index).
+indicators:
+  rsi_period: 14
+  overbought: 70
+  oversold: 30
+
+# Starting tiles for the Market Board: front month of each commodity above plus
+# these. Once you use "Edit tiles" on the board, your layout is saved in
+# data/board.json and this list is no longer used.
+# Format: commodity key + month code + 2-digit year.
+watchlist:
+  - {commodity: corn, month: Z, year: 27}
+  - {commodity: soybeans, month: X, year: 27}
+
+# ---------------------------------------------------------------
+# Your delivery points (Cash Bids & Basis page and the bid-text reader).
+#   match:  words that identify this place in a bid text, sender or picture header
+#   crops:  what it buys; used when a text doesn't name the crop
+#   freight_per_bu: your trucking cost to get there ($/bu), used for "net to farm"
+#                   (0 until you fill it in)
+# ---------------------------------------------------------------
+locations:
+  - name: "Heritage Marysville"
+    match: [marysville]
+    crops: [corn, soybeans]
+    bid_format: picture
+    freight_per_bu: 0
+  - name: "Heritage Mechanicsburg"
+    match: [mechanicsburg]
+    crops: [corn, soybeans]
+    bid_format: picture
+    freight_per_bu: 0
+  - name: "POET Marion"
+    match: [poet]
+    crops: [corn]
+    bid_format: text
+    freight_per_bu: 0
+  - name: "LDC Upper Sandusky"
+    match: [ldc, upper sandusky, ldc.com]
+    crops: [soybeans]
+    bid_format: text
+    freight_per_bu: 0
+
+# Expected production, used on the Marketing page for "% sold".
+# Overridden by a "Production" sheet in your spreadsheet if present.
+production:
+  - {crop: corn, crop_year: 2026, bushels: 180000}
+  - {crop: soybeans, crop_year: 2026, bushels: 60000}
+  - {crop: corn, crop_year: 2027, bushels: 180000}
+  - {crop: soybeans, crop_year: 2027, bushels: 60000}
+
+# ---------------------------------------------------------------
+# Notifications (also see secrets.yaml for passwords/topics)
+# ---------------------------------------------------------------
+notifications:
+  ntfy_enabled: false     # free phone push notifications via the ntfy app
+  email_enabled: false
+
+# ---------------------------------------------------------------
+# Background schedule (used by scheduler.py when running on the NAS)
+# Times are local to the TZ set in docker-compose.yml.
+# days: 0=Mon ... 6=Sun
+# ---------------------------------------------------------------
+schedule:
+  every_minutes: 15
+  days: [0, 1, 2, 3, 4]
+  start: "08:00"
+  end: "15:30"
+  history_at: "17:00"     # daily full history refresh

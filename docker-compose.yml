@@ -1,0 +1,39 @@
+# Grain Dashboard on the Ugreen NAS.
+# In the Docker app: Project > Create, name it grain-dashboard, paste this whole file, then Deploy.
+# Before deploying, in the Files app make the folder /docker/grain-dashboard/data
+# After the first deploy, edit config.yaml and secrets.yaml in that folder, then restart the project.
+services:
+  grain:
+    image: ghcr.io/ecnicol/grain-dashboard:latest
+    container_name: grain-dashboard
+    pull_policy: always          # get the newest version each time the project is deployed
+    restart: unless-stopped
+    ports:
+      - "8501:8501"              # at home: http://<nas-ip>:8501
+    volumes:
+      - /volume1/docker/grain-dashboard/data:/data   # database, settings, keys
+    environment:
+      - TZ=America/New_York
+
+  # Saves prices, checks alerts and reads forwarded bid texts all day (times in config.yaml -> schedule)
+  scheduler:
+    image: ghcr.io/ecnicol/grain-dashboard:latest
+    container_name: grain-scheduler
+    pull_policy: always
+    restart: unless-stopped
+    command: ["python", "scheduler.py"]
+    volumes:
+      - /volume1/docker/grain-dashboard/data:/data
+    environment:
+      - TZ=America/New_York
+
+  # grain.chuckery.com: if farmledger.chuckery.com already runs through a Cloudflare tunnel,
+  # skip this and just add a public hostname to that tunnel (see README). Otherwise remove the
+  # leading # from the lines below and paste the tunnel token from Cloudflare.
+  # cloudflared:
+  #   image: cloudflare/cloudflared:latest
+  #   container_name: grain-cloudflared
+  #   restart: unless-stopped
+  #   command: tunnel --no-autoupdate run
+  #   environment:
+  #     - TUNNEL_TOKEN=PASTE-YOUR-TUNNEL-TOKEN-HERE

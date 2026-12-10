@@ -1,0 +1,10 @@
+streamlit>=1.50
+pandas>=2.0
+numpy
+plotly>=5.20
+yfinance>=0.2.50
+openpyxl
+pyyaml
+requests
+pytesseract
+pillow
