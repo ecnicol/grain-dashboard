@@ -2,9 +2,7 @@
 a header with location + time, then Corn / Soybeans / Wheat sections with columns
 Delivery | Bid | Basis | Fut Chg).
 
-Uses Tesseract OCR. It's installed automatically in the NAS (Docker) version.
-On a Windows PC, install it from https://github.com/UB-Mannheim/tesseract/wiki
-(default location is found automatically)."""
+Uses Tesseract OCR, which is installed in the Docker image."""
 from __future__ import annotations
 
 import os

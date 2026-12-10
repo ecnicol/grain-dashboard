@@ -3,16 +3,9 @@
 A local app for watching futures, tracking cash bids and basis, and comparing the
 market to your grain marketing spreadsheet. It runs on your own computer, in your web browser.
 
-## Start it
-
-1. (Running on a PC instead of the NAS.) Install **Python 3.11 or newer** from python.org (Windows: tick "Add python.exe to PATH").
-2. Unzip this folder somewhere permanent, e.g. `Documents\grain_dashboard`.
-3. **Windows:** double-click `run_app.bat`. **Mac/Linux:** run `./run_app.sh` in a terminal.
-   The first run installs packages (a minute or two). Your browser then opens at http://localhost:8501.
-4. Try it with fake data first: set `data_provider: demo` in `config.yaml`, or run
-   `GRAIN_PROVIDER=demo streamlit run Home.py`.
-
 ## Run it on the NAS (grain.chuckery.com)
+
+The app runs only on the NAS. Nothing is installed on your computer or phone; you use it in a web browser.
 
 Every push to `main` runs the tests and builds `ghcr.io/ecnicol/grain-dashboard:latest`,
 the same way FarmLedger is built. The NAS runs that image; your data and settings stay in
@@ -53,8 +46,7 @@ reads forwarded bid texts on the times under `schedule:` in config.yaml.
 **Cash Bids & Basis → Texts & pictures** reads elevator bids three ways:
 
 - **Paste a text** (POET Marion, LDC Upper Sandusky, or similar formats).
-- **Upload a bid picture** (Heritage). Needs Tesseract OCR: built into the NAS version; on a
-  Windows PC install it from github.com/UB-Mannheim/tesseract/wiki.
+- **Upload a bid picture** (Heritage). The picture reader is built into the NAS version.
 - **Forwarded texts:** MacroDroid → Google Sheet (see the setup guide). Publish the sheet's
   Texts tab as CSV and put the link in `secrets.yaml` → `bid_texts_csv_url`. `fetch_job.py`
   / the NAS scheduler then saves clean bids automatically; anything unusual waits for a check.

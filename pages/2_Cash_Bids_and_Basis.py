@@ -50,8 +50,7 @@ with tab_read:
         pic = st.file_uploader("Picture", type=["jpg", "jpeg", "png", "webp"], label_visibility="collapsed")
         if pic is not None and st.button("Read picture", type="primary"):
             if not ocr.ocr_available():
-                st.error("Picture reading needs Tesseract OCR. It's built into the NAS version; on a "
-                         "Windows PC install it from github.com/UB-Mannheim/tesseract/wiki.")
+                st.error("Picture reading isn't available here (Tesseract OCR is missing from this install).")
             else:
                 with st.spinner("Reading the picture…"):
                     p = ocr.read_bid_picture(pic)
