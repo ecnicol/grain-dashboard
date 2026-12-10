@@ -62,7 +62,7 @@ class YahooProvider:
                                  high=float(sub["High"].iloc[-1]),
                                  low=float(sub["Low"].iloc[-1]),
                                  volume=float(sub["Volume"].iloc[-1] or 0),
-                                 time=datetime.now(), source=self.name))
+                                 time=pd.Timestamp(sub.index[-1]).to_pydatetime(), source=self.name))
             except (KeyError, IndexError):
                 continue
         # Front months sometimes only exist as the continuous symbol (e.g. ZC=F)
@@ -87,6 +87,24 @@ class YahooProvider:
         if not rows:
             raise ProviderError("Yahoo returned no data (offline, blocked, or symbols not found).")
         return pd.DataFrame(rows, columns=QUOTE_COLS)
+
+    def get_continuous(self, roots: list[str]) -> dict:
+        """Last price of Yahoo's continuous front-month series (ZC=F ...), a second,
+        independent reading used to cross-check the specific-month quote."""
+        import yfinance as yf
+        syms = [f"{r}=F" for r in roots]
+        df = yf.download(syms, period="7d", interval="1d", group_by="ticker", progress=False,
+                         auto_adjust=False, threads=True)
+        out = {}
+        for r, s in zip(roots, syms):
+            try:
+                sub = df[s] if isinstance(df.columns, pd.MultiIndex) else df
+                sub = sub.dropna(subset=["Close"])
+                if len(sub):
+                    out[r] = (float(sub["Close"].iloc[-1]), pd.Timestamp(sub.index[-1]).to_pydatetime())
+            except KeyError:
+                continue
+        return out
 
     def get_history(self, c: Contract, start: date) -> pd.DataFrame:
         import yfinance as yf
@@ -164,7 +182,7 @@ class BarchartProvider:
 
 
 # ---------------------------------------------------------------- Demo
-DEMO_BASE = {"ZC": 450, "ZS": 1080, "ZW": 560, "KE": 570, "ZM": 315, "ZL": 48,
+DEMO_BASE = {"USDBRL": 5.45, "DXY": 99.2, "ZC": 450, "ZS": 1080, "ZW": 560, "KE": 570, "ZM": 315, "ZL": 48,
              "CL": 68, "HO": 2.35, "NG": 3.6, "LE": 215}
 
 

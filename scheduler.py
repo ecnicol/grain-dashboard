@@ -1,6 +1,7 @@
 """Runs forever (in the NAS 'scheduler' container): every few minutes it saves
 quotes and checks alerts; once a day it refreshes full price history.
 Settings live under `schedule:` in config.yaml (re-read every loop)."""
+import os
 import subprocess
 import sys
 import time
@@ -22,6 +23,9 @@ def run(args):
 
 
 def main():
+    from grainapp import receiver
+    receiver.start(int(os.environ.get("RECEIVER_PORT", 8502)))
+    print("bid text receiver listening on port", os.environ.get("RECEIVER_PORT", 8502), flush=True)
     last_history = None
     while True:
         sched = load_config().get("schedule", {})

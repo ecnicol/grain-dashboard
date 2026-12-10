@@ -17,12 +17,17 @@ class Contract:
     commodity: str      # config key, e.g. "corn"
     root: str           # "ZC"
     exchange: str       # "CBT"
-    month_code: str     # "Z"
+    month_code: str     # "Z"  ("" for a spot market like USD/BRL)
     year: int           # 4-digit, e.g. 2026
+    ticker: str = ""    # spot markets only: the Yahoo ticker, e.g. "BRL=X"
+
+    @property
+    def is_spot(self) -> bool:
+        return bool(self.ticker)
 
     @property
     def month_num(self) -> int:
-        return CODE_TO_NUM[self.month_code]
+        return CODE_TO_NUM.get(self.month_code, 0)
 
     @property
     def yy(self) -> str:
@@ -31,24 +36,32 @@ class Contract:
     @property
     def label(self) -> str:
         """Human label, e.g. 'Dec 26'."""
+        if self.is_spot:
+            return "Spot"
         return f"{MONTH_NAMES[self.month_num - 1]} {self.yy}"
 
     @property
     def code(self) -> str:
-        """Exchange-style code, e.g. 'ZCZ26'."""
+        """Exchange-style code, e.g. 'ZCZ26' (spot markets: the root, e.g. 'USDBRL')."""
+        if self.is_spot:
+            return self.root
         return f"{self.root}{self.month_code}{self.yy}"
 
     @property
     def yahoo_symbol(self) -> str:
+        if self.is_spot:
+            return self.ticker
         return f"{self.code}.{self.exchange}"
 
     @property
     def barchart_symbol(self) -> str:
+        if self.is_spot:
+            return {"USDBRL": "^USDBRL", "DXY": "$DXY"}.get(self.root, self.root)
         return self.code
 
     @property
     def sort_key(self) -> tuple:
-        return (self.year, self.month_num)
+        return (0, 0) if self.is_spot else (self.year, self.month_num)
 
 
 def is_live(month_num: int, year: int, today: date | None = None) -> bool:
@@ -60,14 +73,26 @@ def is_live(month_num: int, year: int, today: date | None = None) -> bool:
     return (year, month_num) == (today.year, today.month) and today.day <= 14
 
 
+def spot_contract(key: str, spec: dict) -> Contract:
+    return Contract(key, spec["root"], spec.get("exchange", ""), "", 0, spec["ticker"])
+
+
 def listed_contracts(key: str, spec: dict, n: int = 8, today: date | None = None) -> list[Contract]:
+    if spec.get("ticker"):
+        return [spot_contract(key, spec)]
     today = today or date.today()
     out: list[Contract] = []
     year = today.year
     while len(out) < n and year < today.year + 6:
         for code in spec["months"]:
             m = CODE_TO_NUM[code]
-            if is_live(m, year, today):
+            if spec.get("expires_prior_month"):
+                # energy futures stop trading around the 20th of the month before
+                ym, yy_ = (m - 1, year) if m > 1 else (12, year - 1)
+                live = (yy_, ym) > (today.year, today.month) or ((yy_, ym) == (today.year, today.month) and today.day <= 19)
+            else:
+                live = is_live(m, year, today)
+            if live:
                 out.append(Contract(key, spec["root"], spec["exchange"], code, year))
                 if len(out) >= n:
                     break
@@ -80,6 +105,8 @@ def front_contract(key: str, spec: dict, today: date | None = None) -> Contract:
 
 
 def make_contract(key: str, spec: dict, month_code: str, year: int) -> Contract:
+    if spec.get("ticker"):
+        return spot_contract(key, spec)
     year = year + 2000 if year < 100 else year
     return Contract(key, spec["root"], spec["exchange"], month_code.upper(), year)
 
@@ -134,6 +161,9 @@ def contract_from_code(cfg: dict, code: str) -> Contract | None:
     """'ZCZ26' -> Contract for corn Dec 2026 (uses roots from config)."""
     if not code:
         return None
+    for key, spec in cfg["commodities"].items():
+        if spec.get("ticker") and spec["root"] == str(code).upper():
+            return spot_contract(key, spec)
     m = re.match(r"^([A-Z]{1,3}?)([FGHJKMNQUVXZ])(\d{2})$", str(code).upper())
     if not m:
         return None

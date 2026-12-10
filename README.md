@@ -1,113 +1,116 @@
-# Grain Dashboard (starter)
+# Grain Dashboard
 
-A local app for watching futures, tracking cash bids and basis, and comparing the
-market to your grain marketing spreadsheet. It runs on your own computer, in your web browser.
+Futures, cash bids and basis, fund positions, spreads and your grain contracts in one place.
+It runs on the NAS at **grain.chuckery.com**; you only use a web browser.
 
-## Run it on the NAS (grain.chuckery.com)
+- **Public pages** (anyone with the link): Market Board, Contract Detail, Spreads, Compare.
+- **Private pages** (signed in): My Contracts, Cash Bids & Basis, Alerts, Settings.
+  Click **My contracts (sign in)** in the side menu. You sign in with your **FarmLedger**
+  username and password, and the app remembers this browser for 30 days.
 
-The app runs only on the NAS. Nothing is installed on your computer or phone; you use it in a web browser.
+## Run it on the NAS
 
-Every push to `main` runs the tests and builds `ghcr.io/ecnicol/grain-dashboard:latest`,
-the same way FarmLedger is built. The NAS runs that image; your data and settings stay in
-their own folder, so updates never touch them.
+Every push to `main` runs the tests and builds `ghcr.io/ecnicol/grain-dashboard:latest`.
+Your data and settings live in `/docker/grain-dashboard/data` and updates never touch them.
 
-1. **Folder:** in the Ugreen Files app, make `/docker/grain-dashboard/data`.
-2. **Project:** Docker app → Project → Create → name it `grain-dashboard`, paste
-   `docker-compose.yml`, Deploy. (If the NAS can't pull the image, do whatever you did for
-   FarmLedger's image: make the package public on GitHub, or log the NAS in to ghcr.io.)
-3. **Settings:** the first start copies `config.yaml` and `secrets.example.yaml` into that
-   folder. Edit `config.yaml` (freight per location, etc.), copy `secrets.example.yaml` to
-   `secrets.yaml` and fill it in (set `app_password`). Restart the project.
-4. **At home:** `http://<nas-ip>:8501`.
-5. **grain.chuckery.com:** in Cloudflare Zero Trust → Networks → Tunnels, open the tunnel that
-   serves farmledger.chuckery.com → Public hostname → Add: subdomain `grain`, domain
-   `chuckery.com`, service `HTTP` → `<nas-ip>:8501`. No tunnel yet? Create one, then use the
-   `cloudflared` section in `docker-compose.yml` with its token.
-   Don't put a Cloudflare Access login on this hostname: the public pages are meant to be
-   public, and the app's own login protects the private parts.
+1. **Folder:** in Ugreen Files make `docker/grain-dashboard/data` (one folder at a time).
+2. **Project:** Docker app → Project → Create → `grain-dashboard`, paste `docker-compose.yml`
+   (or the JSON version), Deploy.
+3. **Cloudflare** (Zero Trust → Networks → Tunnels → `nas` → Public hostnames), two routes:
+   | Order | Hostname | Path | Service |
+   |---|---|---|---|
+   | 1st | `grain.chuckery.com` | `^/api/` | `http://localhost:8502` |
+   | 2nd | `grain.chuckery.com` | *(blank)* | `http://localhost:8501` |
 
-**Updating:** after a new version is pushed, Docker app → Project → grain-dashboard →
-Redeploy (pulls the newest image). The `scheduler` container saves prices, checks alerts and
-reads forwarded bid texts on the times under `schedule:` in config.yaml.
+   The `/api/` route must sit above the main one. Don't put Cloudflare Access on this
+   hostname; the app's own sign-in protects the private pages.
+4. **Updating:** Docker app → Project → grain-dashboard → Redeploy (pulls the newest image).
 
-## Pages
+## First-time setup (all on the Settings page)
 
-| Page | What it does |
-|---|---|
-| **Market Board** (Home) | Tiles you choose (**Edit tiles**: any commodity, front/second month or a pinned month), each with a 30-day sparkline and an RSI overbought/oversold badge. Color-coded quotes table. Click a tile or row to open it. |
-| **Contract Detail** | Month dropdown shows each month's price and spread vs. the selected month. Candles/line chart with 20/50-day averages, RSI panel, **your sales on the chart**, alert lines, drawing tools, and **saved support/resistance and trend lines**. Forward curve and your contracts/basis for that month. |
-| **Compare** | Two or more contracts on one chart: % change, actual prices (own axis each), spread, or ratio (e.g. soy/corn). Correlation table. |
-| **Cash Bids & Basis** | Enter elevator bids (cash or basis), compare delivery points **net of freight**, basis history charts, CSV import, USDA and Barchart pull-ins. |
-| **Marketing** | Add contracts by hand or import your spreadsheet (.xlsx/.csv; hand-entered rows are kept on re-import), edit/delete in the table, set expected production. Map your columns once, see % contracted, average prices, open HTA/basis pieces, sales timeline, delivery schedule, and sales vs. the futures chart. |
-| **Alerts** | Targets on futures, cash bids or basis. Push to your phone (ntfy) and/or email. |
+Until sign-in is set up, the private pages are open to anyone, and a yellow warning says so.
+
+1. **FarmLedger** (sign-in and contract sync): in FarmLedger go to Settings → Grain app →
+   *Make a key* and copy it. In this app go to Settings → Connections → FarmLedger, keep the
+   address `http://host.docker.internal:3000`, paste the key, then *Test* and *Save*. From then on
+   you sign in with your FarmLedger login.
+   (No FarmLedger? Settings → Sign-in → set an app password instead.)
+2. **Delivery points:** freight per bushel, the words that identify each elevator's texts.
+3. **Notifications:** ntfy topic (free phone app) and/or email; *Send test notification*.
+4. **Storage costs:** used by Spreads for "% of full carry".
+
+## Contracts and FarmLedger
+
+Enter contracts on **My Contracts**, either by hand, by editing the table, or by importing your spreadsheet.
+FarmLedger gets each contract with only the **cash price**, which is filled in once the contract is fully
+priced (cash, or futures + basis). Futures, basis and contract type stay here.
+
+- Contracts entered in FarmLedger come over here as "From FarmLedger"; nothing is entered twice.
+- Deleting a contract here cancels it in FarmLedger.
+- In FarmLedger, grain checks are linked to their contract (on the check, or in a batch on
+  Farm → Grain → "Grain checks not linked"). Paid bushels, paid dollars and delivered status
+  show up here on the next sync.
+- Sync runs on every save and every scheduler run; the **Sync now** button runs it on demand.
 
 ## Bid texts and pictures
 
-**Cash Bids & Basis → Texts & pictures** reads elevator bids three ways:
+**Cash Bids & Basis → Texts & pictures:**
 
 - **Paste a text** (POET Marion, LDC Upper Sandusky, or similar formats).
-- **Upload a bid picture** (Heritage). The picture reader is built into the NAS version.
-- **Forwarded texts:** MacroDroid → Google Sheet (see the setup guide). Publish the sheet's
-  Texts tab as CSV and put the link in `secrets.yaml` → `bid_texts_csv_url`. `fetch_job.py`
-  / the NAS scheduler then saves clean bids automatically; anything unusual waits for a check.
+- **Upload a bid picture** (Heritage sends pictures).
+- **Forwarded texts from your phone (MacroDroid):**
+  1. In this app: Settings → Connections → MacroDroid → *Make a key*. Copy the address it
+     shows (`https://grain.chuckery.com/api/bids?token=...`).
+  2. MacroDroid → Add macro.
+     *Trigger:* Notification Received (or SMS Received), choose your messages app, and
+     "contains" a word from each elevator's texts (e.g. `POET`, `LDC`, `Heritage`).
+  3. *Action:* Web Interactions → HTTP Request. Method **POST**, URL = the address from step 1,
+     body type **JSON**, body:
+     `{"text": "[notification_text]", "from": "[notification_title]"}`
+     (for SMS triggers use `[sms_message]` and `[sms_name]`). Save.
+  Clean bids are saved straight away; anything odd waits under **Texts waiting for a check**.
 
-The futures month comes from the text when given (`@SH27`), otherwise the first futures month
-after the current month and not before delivery (December corn prices off March). Missing basis
-is worked out from **live** futures only, never from demo prices, and bids whose implied futures
-are more than 6¢ off the live price are flagged. Delivery points are set under `locations` in
-`config.yaml` (fill in `freight_per_bu`). Tests: `python -m pytest tests`.
+The futures month comes from the text (`@SH27`) when given; otherwise it is the next futures month
+at or after delivery. Missing basis is worked out from **live** futures only, never demo prices.
 
-## Your spreadsheet
+## What's on the pages
 
-The app guesses which columns are which (Sale Date, Crop, Buyer, Bushels, Futures Month,
-Futures Price, Basis, Cash Price, Delivery Start…). Anything it gets wrong you fix with the
-dropdowns on the Marketing page; it remembers your choices. Futures months can be written
-`Dec 26`, `Z26`, `ZCZ26`, `12/2026`, etc. A sheet named **Production** with Crop / Crop Year /
-Expected Bushels gives you "% sold". See `sample_data/grain_marketing_sample.xlsx`.
-
-Re-import whenever you update the spreadsheet; your spreadsheet stays the master copy.
+| Page | What it does |
+|---|---|
+| **Market Board** | Tiles you choose. The front month is labeled **Spot**. Each tile has an RSI badge, a CFTC fund-position line, and (for soybeans) the price in reais. A price check compares the front month with Yahoo's continuous contract and flags stale data. |
+| **Contract Detail** | Chart with averages, RSI and drawing tools, the forward curve, **Fund positions** (managed-money net vs. price). Your sales and saved lines show only when signed in. |
+| **Spreads** | Any two months of a commodity, this year against past years on the same calendar; carry vs. full carry. |
+| **Compare** | Several contracts on one chart (%, prices, spread, ratio). USD/BRL and the dollar index can be added. |
+| **My Contracts** | Contracts, % sold, averages, open HTA/basis pieces, FarmLedger status and paid bushels. |
+| **Cash Bids & Basis** | Bids by delivery point net of freight, basis history, texts and pictures. |
+| **Alerts** | Futures, cash or basis targets → ntfy and/or email. Alerts don't fire on prices that fail the price check. |
+| **Settings** | Everything above, without editing files. |
 
 ## Data sources
 
-| Source | Cost | Gives you | Set up |
-|---|---|---|---|
-| Yahoo Finance (`yahoo`, default) | Free | Futures quotes ~10–15 min delayed, daily history | Nothing. Unofficial: can break or rate-limit. Fine to start. |
-| Barchart OnDemand (`barchart`) | Paid | Futures quotes/history, **local elevator bids by zip** (`getGrainBids`) | Key in `secrets.yaml`, set `data_provider: barchart` |
-| USDA AMS MyMarketNews | Free | Daily state/terminal cash bids (e.g. Iowa 2850, Illinois 3192) | Free account → API key in `secrets.yaml` |
-| You | Free | Your own elevators' bids | Enter on the Cash Bids page or import a CSV |
+| Source | Gives you |
+|---|---|
+| Yahoo Finance (default) | Futures ~10–15 min delayed, daily history, USD/BRL. Unofficial, so the price check watches it. |
+| CFTC (free) | Weekly Commitments of Traders (disaggregated, managed money), every Friday. |
+| Barchart OnDemand (paid) | Quotes and local elevator bids, if Barchart ever replies. Key on Settings. |
+| USDA MyMarketNews (free) | State/terminal cash bids. Key on Settings. |
 
-## Keys and notifications
-
-Copy `secrets.example.yaml` to `secrets.yaml` (the run script does this) and fill in what you use.
-**Never share secrets.yaml.**
-
-- **Phone push:** install the free *ntfy* app, subscribe to a long random topic name, put the same
-  name in `secrets.yaml`, set `ntfy_enabled: true` in `config.yaml`. Use *Send test notification*.
-- **Email/text:** Gmail with an App Password; `to:` can be your carrier's email-to-text address.
-
-## History and alerts while the app is closed
-
-`fetch_job.py` saves quotes to the history database and checks alerts. Schedule it
-(instructions at the top of the file): every 15 min in trading hours, plus once a day with
-`--history`. Everything is stored in `data/grain.db`; copy that file to back it up.
-
-## Customizing
-
-- Add a commodity or location: edit `config.yaml` (no code changes).
-- Add a data source: write a class in `grainapp/providers.py` with `get_quotes()` / `get_history()`.
-- Add a page: drop a new file in `pages/` — Streamlit adds it to the menu automatically.
+## For developers
 
 ```
-Home.py                 Market Board
-pages/                  the other pages
-grainapp/config.py      reads config.yaml + secrets.yaml
-grainapp/contracts.py   contract months, symbols, parsing "Dec 26"/"Z26"
-grainapp/providers.py   Yahoo, Barchart, USDA, demo
-grainapp/market.py      unit conversion, fallback, saving history
-grainapp/marketing.py   spreadsheet import + position math
-grainapp/alerts.py      alert checks, ntfy/email
-grainapp/db.py          SQLite tables
-fetch_job.py            scheduled background job
+Home.py                 router: public/private page list
+views/                  the pages
+grainapp/auth.py        sign-in (FarmLedger or app password), 30-day cookie
+grainapp/ledger.py      FarmLedger contract sync
+grainapp/cot.py         CFTC fund positions
+grainapp/receiver.py    /api/bids endpoint for MacroDroid (port 8502, scheduler container)
+grainapp/market.py      quotes, unit conversion, price cross-check
+grainapp/contracts.py   contract months, spot instruments, energy roll
+grainapp/bidparse.py    bid text formats
+fetch_job.py            scheduled job: prices, alerts, CFTC, FarmLedger sync
 ```
 
-Prices are for information only — confirm with your elevator or broker before acting.
+Tests: `GRAIN_PROVIDER=demo python -m pytest -q tests`.
+Settings saved on the Settings page go to `DATA_DIR/config.yaml` and `DATA_DIR/secrets.yaml`.
+
+Prices are for information only; confirm with your elevator or broker before acting.

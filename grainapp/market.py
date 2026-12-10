@@ -109,6 +109,8 @@ def tile_contract(cfg, tile: dict) -> Contract | None:
     if not spec:
         return None
     m = str(tile.get("month") or "front")
+    if spec.get("ticker"):
+        return listed_contracts(tile["commodity"], spec, 1)[0]
     if m.lower() in ("front", "second"):
         lst = listed_contracts(tile["commodity"], spec, 2)
         return lst[0] if m.lower() == "front" else lst[1]
@@ -128,3 +130,46 @@ def board_contracts(cfg) -> list[Contract]:
 
 def curve_contracts(cfg, commodity: str) -> list[Contract]:
     return listed_contracts(commodity, cfg["commodities"][commodity], cfg.get("contracts_to_show", 8))
+
+
+# ---------------------------------------------------------------- keep-it-honest check
+def cross_check(cfg, quotes: pd.DataFrame, warning: str | None) -> dict:
+    """Compare each front-month quote with a second, independent reading (Yahoo's
+    continuous series) and flag stale data. Returns {'level': green|yellow|red,
+    'notes': [...], 'bad': set(symbols not to trust for alerts)}."""
+    from datetime import datetime, timedelta
+    from .contracts import front_contract
+    notes, bad = [], set()
+    if warning or (not quotes.empty and (quotes["source"] == "demo").all()):
+        return {"level": "red", "notes": [warning or "Showing demo prices."], "bad": set(quotes["symbol"])}
+    if cfg.get("data_provider", "yahoo") != "yahoo":
+        return {"level": "green", "notes": [], "bad": bad}
+    fronts = {}
+    for key, spec in cfg["commodities"].items():
+        if spec.get("ticker"):
+            continue
+        c = front_contract(key, spec)
+        if c.code in set(quotes["symbol"]):
+            fronts[spec["root"]] = c
+    try:
+        cont = get_provider(cfg).get_continuous(list(fronts))
+    except Exception as e:
+        return {"level": "yellow", "notes": [f"Couldn't get a second price reading ({e})."], "bad": bad}
+    q = quotes.set_index("symbol")
+    for root, c in fronts.items():
+        if root not in cont or c.code not in q.index or pd.isna(q.loc[c.code, "last"]):
+            continue
+        div = float(cfg["commodities"][c.commodity].get("divisor", 1))
+        other, when = cont[root][0] / div, cont[root][1]
+        mine = float(q.loc[c.code, "last"])
+        name = cfg["commodities"][c.commodity]["name"]
+        # the continuous series may already have rolled to the next month: only flag big gaps
+        if other and abs(mine - other) / other > 0.02:
+            notes.append(f"{name}: {c.label} {mine:.4g} vs continuous {other:.4g}; check which month Yahoo is on.")
+            bad.add(c.code)
+    for r in quotes.itertuples():
+        t = getattr(r, "time", None)
+        if isinstance(t, datetime) and t.date() < (datetime.now() - timedelta(days=4)).date():
+            notes.append(f"{r.name} {r.contract}: no new price since {t:%b %d}.")
+            bad.add(r.symbol)
+    return {"level": "yellow" if notes else "green", "notes": notes, "bad": bad}

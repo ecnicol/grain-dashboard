@@ -14,18 +14,24 @@ services:
       - /volume1/docker/grain-dashboard/data:/data   # database, settings, keys
     environment:
       - TZ=America/New_York
+    extra_hosts:
+      - "host.docker.internal:host-gateway"        # lets the app reach FarmLedger on this NAS
 
-  # Saves prices, checks alerts and reads forwarded bid texts all day (times in config.yaml -> schedule)
+  # Saves prices, checks alerts, syncs FarmLedger and takes MacroDroid bid texts all day (times in config.yaml -> schedule)
   scheduler:
     image: ghcr.io/ecnicol/grain-dashboard:latest
     container_name: grain-scheduler
     pull_policy: always
     restart: unless-stopped
     command: ["python", "scheduler.py"]
+    ports:
+      - "8502:8502"              # bid texts from MacroDroid (grain.chuckery.com/api/...)
     volumes:
       - /volume1/docker/grain-dashboard/data:/data
     environment:
       - TZ=America/New_York
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   # grain.chuckery.com: if farmledger.chuckery.com already runs through a Cloudflare tunnel,
   # skip this and just add a public hostname to that tunnel (see README). Otherwise remove the

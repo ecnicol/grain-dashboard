@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
-from grainapp import db, indicators, market, ui
+from grainapp import auth, cot, db, indicators, market, ui
 
 cfg = ui.setup_page("Contract Detail", "📈")
 coms = cfg["commodities"]
@@ -77,14 +77,19 @@ if not row.empty:
     m[5].markdown(f"<div style='font-size:0.875rem'>Momentum</div>", unsafe_allow_html=True)
     m[5].markdown(f"### :{color}[{label.replace(' · ', '<br>')}]", unsafe_allow_html=True)
 
-sales = db.load_sales()
-my_sales = sales[sales["futures_symbol"] == contract.code] if not sales.empty else sales
-alerts = db.load_alerts()
-my_alerts = alerts[(alerts["symbol"] == contract.code) & (alerts["active"] == 1)] if not alerts.empty else alerts
-lines = db.load_lines(contract.code)
-
-tab_chart, tab_lines, tab_curve, tab_mine = st.tabs(
-    ["📈 Price chart", "📏 Saved lines", "📊 Forward curve", "🧾 My contracts & basis"])
+private = auth.allowed(cfg)   # your sales, alerts and saved lines show only after signing in
+if private:
+    sales = db.load_sales()
+    my_sales = sales[sales["futures_symbol"] == contract.code] if not sales.empty else sales
+    alerts = db.load_alerts()
+    my_alerts = alerts[(alerts["symbol"] == contract.code) & (alerts["active"] == 1)] if not alerts.empty else alerts
+    lines = db.load_lines(contract.code)
+    tab_chart, tab_lines, tab_curve, tab_cot, tab_mine = st.tabs(
+        ["📈 Price chart", "📏 Saved lines", "📊 Forward curve", "🏦 Fund positions", "🧾 My contracts & basis"])
+else:
+    my_sales = my_alerts = lines = pd.DataFrame()
+    tab_chart, tab_curve, tab_cot = st.tabs(["📈 Price chart", "📊 Forward curve", "🏦 Fund positions"])
+    tab_lines = tab_mine = None
 
 # ============================================================== chart
 with tab_chart:
@@ -94,7 +99,7 @@ with tab_chart:
     ma20 = o[2].checkbox("20-day", True)
     ma50 = o[3].checkbox("50-day")
     show_rsi = o[4].checkbox("RSI", True)
-    show_sales = o[5].checkbox("My sales", True)
+    show_sales = o[5].checkbox("My sales", True) if private else False
 
     h = hist[hist["date"] >= (pd.Timestamp.today() - pd.Timedelta(days=days)).date()]
     fig = make_subplots(rows=2 if show_rsi else 1, cols=1, shared_xaxes=True, vertical_spacing=0.03,
@@ -158,70 +163,100 @@ with tab_chart:
                    f"Current price is at {((last - lo) / (hi - lo) * 100 if hi > lo else 0):.0f}% of that range.")
 
 # ============================================================== saved lines
-with tab_lines:
-    st.caption(f"Lines saved here always show on the {contract.label} chart.")
-    h = hist[hist["date"] >= (pd.Timestamp.today() - pd.Timedelta(days=days)).date()]
-    if not h.empty:
-        qa, qb, qc = st.columns(3)
-        if qa.button(f"➕ Resistance at period high ({ui.fmt_price(h['high'].max(), bu)})", width="stretch"):
-            db.add_line(symbol=contract.code, kind="level", label="Resistance", y0=float(h["high"].max()),
-                        color="#cf222e")
-            st.rerun()
-        if qb.button(f"➕ Support at period low ({ui.fmt_price(h['low'].min(), bu)})", width="stretch"):
-            db.add_line(symbol=contract.code, kind="level", label="Support", y0=float(h["low"].min()),
-                        color="#1a7f37")
-            st.rerun()
-        if qc.button(f"➕ Level at today's price ({ui.fmt_price(h['close'].iloc[-1], bu)})", width="stretch"):
-            db.add_line(symbol=contract.code, kind="level", label="Level", y0=float(h["close"].iloc[-1]),
-                        color="#0969da")
-            st.rerun()
+if tab_lines is not None:
+    with tab_lines:
+        st.caption(f"Lines saved here always show on the {contract.label} chart.")
+        h = hist[hist["date"] >= (pd.Timestamp.today() - pd.Timedelta(days=days)).date()]
+        if not h.empty:
+            qa, qb, qc = st.columns(3)
+            if qa.button(f"➕ Resistance at period high ({ui.fmt_price(h['high'].max(), bu)})", width="stretch"):
+                db.add_line(symbol=contract.code, kind="level", label="Resistance", y0=float(h["high"].max()),
+                            color="#cf222e")
+                st.rerun()
+            if qb.button(f"➕ Support at period low ({ui.fmt_price(h['low'].min(), bu)})", width="stretch"):
+                db.add_line(symbol=contract.code, kind="level", label="Support", y0=float(h["low"].min()),
+                            color="#1a7f37")
+                st.rerun()
+            if qc.button(f"➕ Level at today's price ({ui.fmt_price(h['close'].iloc[-1], bu)})", width="stretch"):
+                db.add_line(symbol=contract.code, kind="level", label="Level", y0=float(h["close"].iloc[-1]),
+                            color="#0969da")
+                st.rerun()
 
-    kind = st.radio("Add", ["Horizontal level (support / resistance / target)", "Trend line (two points)"],
-                    horizontal=True)
-    with st.form("add_line", clear_on_submit=True):
-        colors = {"Orange": "#e36209", "Red": "#cf222e", "Green": "#1a7f37", "Blue": "#0969da",
-                  "Purple": "#6f42c1", "Black": "#24292f"}
-        a, b = st.columns(2)
-        label = a.text_input("Label", placeholder="e.g. Resistance, Sell target, Uptrend")
-        color = b.selectbox("Color", list(colors))
-        if kind.startswith("Horizontal"):
-            y0 = st.number_input(f"Price ({unit})", value=float(h["close"].iloc[-1]) if not h.empty else 0.0,
-                                 step=0.0025 if bu else 0.01, format="%.4f")
-        else:
-            st.caption("Pick two points the line passes through (e.g. two swing lows for an uptrend).")
-            d1, p1, d2, p2 = st.columns(4)
-            lows = h.nsmallest(1, "low") if not h.empty else None
-            x0 = d1.date_input("Point 1 date", value=lows["date"].iloc[0] if lows is not None else date.today())
-            y0 = p1.number_input("Point 1 price", value=float(lows["low"].iloc[0]) if lows is not None else 0.0,
-                                 step=0.0025, format="%.4f")
-            x1 = d2.date_input("Point 2 date", value=h["date"].iloc[-1] if not h.empty else date.today())
-            y1 = p2.number_input("Point 2 price", value=float(h["low"].iloc[-1]) if not h.empty else 0.0,
-                                 step=0.0025, format="%.4f")
-            extend = st.checkbox("Extend line to today", True)
-        if st.form_submit_button("Save line", type="primary"):
+        kind = st.radio("Add", ["Horizontal level (support / resistance / target)", "Trend line (two points)"],
+                        horizontal=True)
+        with st.form("add_line", clear_on_submit=True):
+            colors = {"Orange": "#e36209", "Red": "#cf222e", "Green": "#1a7f37", "Blue": "#0969da",
+                      "Purple": "#6f42c1", "Black": "#24292f"}
+            a, b = st.columns(2)
+            label = a.text_input("Label", placeholder="e.g. Resistance, Sell target, Uptrend")
+            color = b.selectbox("Color", list(colors))
             if kind.startswith("Horizontal"):
-                db.add_line(symbol=contract.code, kind="level", label=label, y0=y0, color=colors[color])
+                y0 = st.number_input(f"Price ({unit})", value=float(h["close"].iloc[-1]) if not h.empty else 0.0,
+                                     step=0.0025 if bu else 0.01, format="%.4f")
             else:
-                db.add_line(symbol=contract.code, kind="trend", label=label, x0=str(x0), y0=y0,
-                            x1=str(x1), y1=y1, extend=int(extend), color=colors[color])
-            st.rerun()
-
-    if not lines.empty:
-        st.subheader("Lines on this chart")
-        show = lines[["id", "kind", "label", "y0", "x0", "x1", "y1"]].copy()
-        show.insert(0, "Delete", False)
-        ed = st.data_editor(show, hide_index=True, width="stretch", disabled=["id", "kind"],
-                            column_config={"y0": st.column_config.NumberColumn("Price / point 1", format="%.4f"),
-                                           "y1": st.column_config.NumberColumn("Point 2", format="%.4f"),
-                                           "x0": "Date 1", "x1": "Date 2"}, key="lines_editor")
-        if st.button("💾 Save line changes"):
-            for _, r in ed.iterrows():
-                if r["Delete"]:
-                    db.execute("DELETE FROM chart_lines WHERE id=?", (int(r["id"]),))
+                st.caption("Pick two points the line passes through (e.g. two swing lows for an uptrend).")
+                d1, p1, d2, p2 = st.columns(4)
+                lows = h.nsmallest(1, "low") if not h.empty else None
+                x0 = d1.date_input("Point 1 date", value=lows["date"].iloc[0] if lows is not None else date.today())
+                y0 = p1.number_input("Point 1 price", value=float(lows["low"].iloc[0]) if lows is not None else 0.0,
+                                     step=0.0025, format="%.4f")
+                x1 = d2.date_input("Point 2 date", value=h["date"].iloc[-1] if not h.empty else date.today())
+                y1 = p2.number_input("Point 2 price", value=float(h["low"].iloc[-1]) if not h.empty else 0.0,
+                                     step=0.0025, format="%.4f")
+                extend = st.checkbox("Extend line to today", True)
+            if st.form_submit_button("Save line", type="primary"):
+                if kind.startswith("Horizontal"):
+                    db.add_line(symbol=contract.code, kind="level", label=label, y0=y0, color=colors[color])
                 else:
-                    db.execute("UPDATE chart_lines SET label=?, y0=?, x0=?, x1=?, y1=? WHERE id=?",
-                               (r["label"], r["y0"], r["x0"], r["x1"], r["y1"], int(r["id"])))
-            st.rerun()
+                    db.add_line(symbol=contract.code, kind="trend", label=label, x0=str(x0), y0=y0,
+                                x1=str(x1), y1=y1, extend=int(extend), color=colors[color])
+                st.rerun()
+
+        if not lines.empty:
+            st.subheader("Lines on this chart")
+            show = lines[["id", "kind", "label", "y0", "x0", "x1", "y1"]].copy()
+            show.insert(0, "Delete", False)
+            ed = st.data_editor(show, hide_index=True, width="stretch", disabled=["id", "kind"],
+                                column_config={"y0": st.column_config.NumberColumn("Price / point 1", format="%.4f"),
+                                               "y1": st.column_config.NumberColumn("Point 2", format="%.4f"),
+                                               "x0": "Date 1", "x1": "Date 2"}, key="lines_editor")
+            if st.button("💾 Save line changes"):
+                for _, r in ed.iterrows():
+                    if r["Delete"]:
+                        db.execute("DELETE FROM chart_lines WHERE id=?", (int(r["id"]),))
+                    else:
+                        db.execute("UPDATE chart_lines SET label=?, y0=?, x0=?, x1=?, y1=? WHERE id=?",
+                                   (r["label"], r["y0"], r["x0"], r["x1"], r["y1"], int(r["id"])))
+                st.rerun()
+
+# ============================================================== fund positions
+with tab_cot:
+    code = coms[commodity].get("cftc")
+    h = cot.history(code) if code else pd.DataFrame()
+    if h.empty:
+        st.info("No CFTC fund-position data yet for this market. It loads weekly (released Fridays)."
+                if code else "The CFTC doesn't report this market.")
+    else:
+        s_ = cot.summary(code)
+        a1, a2, a3 = st.columns(3)
+        a1.metric("Funds net position", f"{s_['net']:,.0f}", f"{s_['change']:+,.0f} this week")
+        a2.metric("Long / short", f"{s_['long']:,.0f} / {s_['short']:,.0f}")
+        a3.metric("Rank vs 3 years", f"{s_['percentile']:.0f}%" if s_["percentile"] is not None else "—",
+                  help="0% = the most short the funds have been in 3 years, 100% = the most long.")
+        hh = h[h["date"] >= pd.Timestamp.today() - pd.Timedelta(days=365 * 3)]
+        figc = make_subplots(specs=[[{"secondary_y": True}]])
+        figc.add_bar(x=hh["date"], y=hh["net"], name="Funds net (contracts)",
+                     marker_color=["#1a7f37" if v >= 0 else "#cf222e" for v in hh["net"]], opacity=0.6)
+        ph = hist[pd.to_datetime(hist["date"]) >= hh["date"].min()]
+        figc.add_scatter(x=ph["date"], y=ph["close"], name=f"{contract.label} price", mode="lines",
+                         line=dict(color="#0969da"), secondary_y=True)
+        figc.update_layout(height=430, margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h"))
+        figc.update_yaxes(title_text="Net contracts", secondary_y=False)
+        figc.update_yaxes(title_text=unit, secondary_y=True)
+        st.plotly_chart(figc, width="stretch")
+        st.caption(f"Managed Money (hedge funds, CTAs) in the CFTC Disaggregated Futures-Only report, "
+                   f"positions as of Tuesday {s_['date']:%b %d}. When funds are near their most long or "
+                   "short of recent years, the market can move sharply if they unwind.")
 
 # ============================================================== curve
 with tab_curve:
@@ -244,25 +279,27 @@ with tab_curve:
                "downward (inverse) = market wants grain now.")
 
 # ============================================================== mine
-with tab_mine:
-    st.subheader(f"My contracts tied to {contract.label}")
-    if my_sales.empty:
-        st.info("None yet. Add them on the **Marketing** page.")
-    else:
-        last = row.iloc[0]["last"] if not row.empty else None
-        t = my_sales[["sale_date", "buyer", "contract_type", "bushels", "futures_price",
-                      "basis", "cash_price", "delivery_start", "notes"]].copy()
-        if last is not None:
-            t["vs today's futures"] = (t["futures_price"] - last).round(4)
-        st.dataframe(t, hide_index=True, width="stretch")
-        st.caption(f"{my_sales['bushels'].sum():,.0f} bu tied to this futures month.")
-
-    if bu:
-        st.subheader("Local basis against this month")
-        bids = db.load_cash_bids()
-        b = bids[bids["futures_symbol"] == contract.code] if not bids.empty else bids
-        if b.empty:
-            st.info("No cash bids recorded against this month yet (see **Cash Bids & Basis**).")
+if tab_mine is not None:
+    with tab_mine:
+        st.subheader(f"My contracts tied to {contract.label}")
+        if my_sales.empty:
+            st.info("None yet. Add them on the **Marketing** page.")
         else:
-            st.dataframe(b[["bid_date", "location", "delivery", "cash_price", "basis"]],
-                         hide_index=True, width="stretch")
+            last = row.iloc[0]["last"] if not row.empty else None
+            t = my_sales[["sale_date", "buyer", "contract_type", "bushels", "futures_price",
+                          "basis", "cash_price", "delivery_start", "notes"]].copy()
+            if last is not None:
+                t["vs today's futures"] = (t["futures_price"] - last).round(4)
+            st.dataframe(t, hide_index=True, width="stretch")
+            st.caption(f"{my_sales['bushels'].sum():,.0f} bu tied to this futures month.")
+
+        if bu:
+            st.subheader("Local basis against this month")
+            bids = db.load_cash_bids()
+            b = bids[bids["futures_symbol"] == contract.code] if not bids.empty else bids
+            if b.empty:
+                st.info("No cash bids recorded against this month yet (see **Cash Bids & Basis**).")
+            else:
+                st.dataframe(b[["bid_date", "location", "delivery", "cash_price", "basis"]],
+                             hide_index=True, width="stretch")
+

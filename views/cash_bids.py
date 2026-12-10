@@ -7,11 +7,12 @@ import streamlit as st
 
 from datetime import datetime
 
-from grainapp import bidintake, bidparse, db, market, ocr, ui
+from grainapp import auth, bidintake, bidparse, db, market, ocr, ui
 from grainapp.config import secret
 from grainapp.providers import BarchartProvider, fetch_usda_report
 
 cfg = ui.setup_page("Cash Bids & Basis", "🏷️")
+auth.require(cfg)
 st.title("🏷️ Cash Bids & Basis")
 
 coms = {k: v for k, v in cfg["commodities"].items() if v.get("bushel")}
@@ -74,6 +75,22 @@ with tab_read:
             except Exception as ex:
                 st.error(f"Couldn't read the sheet: {ex}")
 
+    waiting = db.query("SELECT hash, received, sender, text FROM bid_messages WHERE status='review' "
+                       "ORDER BY received DESC LIMIT 20")
+    if not waiting.empty:
+        st.markdown(f"**Texts waiting for a check ({len(waiting)})**")
+        for r in waiting.itertuples():
+            w1, w2, w3 = st.columns([5, 1, 1])
+            w1.caption(f"{r.received} · {r.sender or 'unknown sender'}: {r.text[:90]}…")
+            if w2.button("Check", key=f"chk_{r.hash}"):
+                res = bidparse.parse_text(r.text, cfg, quotes, datetime.fromisoformat(r.received), r.sender or "")
+                st.session_state["bid_preview"] = bidintake.preview_frame([res])
+                st.session_state["bid_preview_text"] = None
+                st.session_state["bid_preview_hash"] = r.hash
+            if w3.button("Dismiss", key=f"dis_{r.hash}"):
+                db.execute("UPDATE bid_messages SET status='dismissed' WHERE hash=?", (r.hash,))
+                st.rerun()
+
     prev = st.session_state.get("bid_preview")
     if prev is not None and not prev.empty:
         st.subheader("Check and save")
@@ -101,6 +118,9 @@ with tab_read:
                 bidintake.log_message(txt[0], datetime.now().isoformat(timespec="minutes"), "",
                                       txt[1], "saved", saved)
             st.session_state.pop("bid_preview", None)
+            h = st.session_state.pop("bid_preview_hash", None)
+            if h:
+                db.execute("UPDATE bid_messages SET status='saved' WHERE hash=?", (h,))
             st.success(f"Saved {saved} bid(s)" + (f", skipped {skipped} already saved." if skipped else "."))
         if s2.button("Discard"):
             st.session_state.pop("bid_preview", None)

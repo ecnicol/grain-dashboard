@@ -2,10 +2,11 @@
 import pandas as pd
 import streamlit as st
 
-from grainapp import alerts, db, market, ui
+from grainapp import auth, alerts, db, market, ui
 from grainapp.contracts import contract_from_code
 
 cfg = ui.setup_page("Alerts", "🔔")
+auth.require(cfg)
 st.title("🔔 Price Alerts")
 coms = cfg["commodities"]
 

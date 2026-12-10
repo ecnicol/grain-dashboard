@@ -46,12 +46,25 @@ def main():
         return 1
 
     if args.history:
+        from grainapp import cot
+        try:
+            print("  CFTC:", cot.refresh(cfg))
+        except Exception as e:
+            print("  CFTC: failed", e)
         for c in contracts:
             try:
                 bars, w = market.fetch_history(cfg, c, days=400)
                 print(f"  history {c.code}: {len(bars)} days" + (f" ({w})" if w else ""))
             except Exception as e:
                 print(f"  history {c.code}: failed ({e})")
+
+    # FarmLedger contract sync
+    from grainapp import ledger
+    if ledger.configured(cfg):
+        try:
+            print("  " + ledger.sync(cfg))
+        except Exception as e:
+            print("  FarmLedger sync failed:", e)
 
     # Forwarded bid texts (Google Sheet): save clean bids, leave the rest for review
     from grainapp import bidintake
@@ -64,7 +77,14 @@ def main():
         except Exception as e:
             print("  bid texts: failed", e)
 
-    fired = alerts.check_alerts(cfg, dict(zip(q["symbol"], q["last"])), send=not args.no_send)
+    chk = market.cross_check(cfg, q, warning)
+    for n in chk["notes"]:
+        print("  price check:", n)
+    if chk["level"] == "red":
+        print("  price check failed: not checking alerts")
+        return 1
+    prices = {s: p for s, p in zip(q["symbol"], q["last"]) if s not in chk["bad"]}
+    fired = alerts.check_alerts(cfg, prices, send=not args.no_send)
     for f in fired:
         print("  ALERT:", f)
     return 0

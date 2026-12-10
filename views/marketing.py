@@ -6,15 +6,38 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from grainapp import db, marketing, ui
+from grainapp import auth, db, ledger, marketing, ui
 from grainapp.config import DATA_DIR, ROOT
 from datetime import date, timedelta
 
 from grainapp.contracts import contract_from_code, listed_contracts
 
 cfg = ui.setup_page("Marketing", "🧾")
+auth.require(cfg)
+
+
+def ledger_sync(quiet=True):
+    if not ledger.configured(cfg):
+        return
+    try:
+        msg = ledger.sync(cfg)
+        if not quiet:
+            st.session_state["saved_msg"] = msg
+    except Exception as e:
+        st.session_state["sync_err"] = f"FarmLedger sync didn't finish: {e}"
+
+
+if ledger.configured(cfg):
+    s1, s2 = st.columns([4, 1])
+    s1.caption("🔗 Linked to FarmLedger: contracts go there with the cash price; delivery status and grain checks "
+               f"come back. {('Last sync ' + ledger.last_sync()) if ledger.last_sync() else 'Not synced yet.'}")
+    if s2.button("🔄 Sync now", width="stretch"):
+        ledger_sync(quiet=False)
+        st.rerun()
+    if "sync_err" in st.session_state:
+        st.warning(st.session_state.pop("sync_err"))
 NOARROW = ui.no_arrow()
-st.title("🧾 Grain Marketing")
+st.title("🧾 My Contracts")
 PROD_FILE = DATA_DIR / "production.csv"
 SAMPLE = ROOT / "sample_data" / "grain_marketing_sample.xlsx"
 
@@ -65,6 +88,7 @@ with st.expander("📥 Import / update spreadsheet", expanded=db.load_sales().em
                 prod.to_csv(PROD_FILE, index=False)
             st.session_state.pop("use_sample", None)
             st.success(f"Imported {len(norm)} contracts.")
+            ledger_sync()
             st.rerun()
 
 # ------------------------------------------------------------------ manual entry
@@ -122,6 +146,7 @@ with st.expander("➕ Add a sale / contract by hand", expanded=st.session_state.
                 st.session_state["keep_manual_open"] = True
                 st.session_state["saved_msg"] = (f"Saved {m_bu:,.0f} bu {cfg['commodities'][m_crop]['name']} "
                                                  f"{m_type}" + (f" on {m_fut.label}" if m_fut else ""))
+                ledger_sync()
                 st.rerun()
 if "saved_msg" in st.session_state:
     st.success(st.session_state.pop("saved_msg"))
@@ -247,7 +272,11 @@ with tab_tbl:
         tbl[c] = pd.to_datetime(tbl[c], errors="coerce").dt.date
     edited = st.data_editor(
         tbl, hide_index=True, width="stretch", key="sales_editor",
-        disabled=["id", "futures_symbol", "today's futures", "source"],
+        disabled=["id", "futures_symbol", "today's futures", "source", "ext_id", "ledger_id", "ledger_status",
+                  "paid_bu", "paid_amount", "checks", "dirty", "sync_error", "synced_at"],
+        column_order=["Delete", "sale_date", "crop", "crop_year", "buyer", "contract_no", "contract_type", "bushels",
+                      "futures_month", "futures_price", "basis", "cash_price", "today's futures", "delivery_start",
+                      "delivery_end", "ledger_status", "paid_bu", "paid_amount", "sync_error", "notes", "source"],
         column_config={
             "Delete": st.column_config.CheckboxColumn(width="small"),
             "sale_date": st.column_config.DateColumn("Sale date"),
@@ -260,6 +289,10 @@ with tab_tbl:
             "cash_price": st.column_config.NumberColumn("Cash", format="%.4f"),
             "today's futures": st.column_config.NumberColumn(format="%.4f"),
             "delivery_start": st.column_config.DateColumn("Delivery start"),
+            "ledger_status": st.column_config.TextColumn("FarmLedger", help="Status in FarmLedger (open / delivered / cancelled)"),
+            "paid_bu": st.column_config.NumberColumn("Paid bu", format="%,.0f", help="Bushels on grain checks linked in FarmLedger"),
+            "paid_amount": st.column_config.NumberColumn("Paid $", format="$%,.0f"),
+            "sync_error": st.column_config.TextColumn("Sync"),
             "delivery_end": st.column_config.DateColumn("Delivery end"),
         })
     b1, b2 = st.columns([1, 3])
@@ -289,5 +322,6 @@ with tab_tbl:
             db.update_sale(int(r["id"]), **vals)
             changed += 1
         st.session_state["saved_msg"] = f"Saved: {changed} edited, {len(to_delete)} deleted."
+        ledger_sync()
         st.rerun()
     b2.download_button("Download as CSV", tbl.drop(columns=["Delete"]).to_csv(index=False), "my_contracts.csv")

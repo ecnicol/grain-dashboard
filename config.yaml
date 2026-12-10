@@ -37,6 +37,7 @@ commodities:
     divisor: 100
     unit: "$/bu"
     bushel: true
+    cftc: "002602"           # CFTC Commitments of Traders market code
   soybeans:
     name: Soybeans
     root: ZS
@@ -45,6 +46,7 @@ commodities:
     divisor: 100
     unit: "$/bu"
     bushel: true
+    cftc: "005602"           # CFTC Commitments of Traders market code
   wheat_srw:
     name: Chicago Wheat (SRW)
     root: ZW
@@ -53,6 +55,7 @@ commodities:
     divisor: 100
     unit: "$/bu"
     bushel: true
+    cftc: "001602"           # CFTC Commitments of Traders market code
   wheat_hrw:
     name: KC Wheat (HRW)
     root: KE
@@ -61,6 +64,7 @@ commodities:
     divisor: 100
     unit: "$/bu"
     bushel: true
+    cftc: "001612"           # CFTC Commitments of Traders market code
   soymeal:
     name: Soybean Meal
     root: ZM
@@ -69,6 +73,7 @@ commodities:
     divisor: 1
     unit: "$/ton"
     bushel: false
+    cftc: "026603"           # CFTC Commitments of Traders market code
   soyoil:
     name: Soybean Oil
     root: ZL
@@ -77,7 +82,9 @@ commodities:
     divisor: 1
     unit: "¢/lb"
     bushel: false
+    cftc: "007601"           # CFTC Commitments of Traders market code
   crude:
+    expires_prior_month: true
     name: Crude Oil (WTI)
     root: CL
     exchange: NYM
@@ -85,7 +92,9 @@ commodities:
     divisor: 1
     unit: "$/bbl"
     bushel: false
+    cftc: "067651"           # CFTC Commitments of Traders market code
   diesel:
+    expires_prior_month: true
     name: ULSD Diesel
     root: HO
     exchange: NYM
@@ -93,13 +102,32 @@ commodities:
     divisor: 1
     unit: "$/gal"
     bushel: false
+    cftc: "022651"           # CFTC Commitments of Traders market code
   natgas:
+    expires_prior_month: true
     name: Natural Gas
     root: NG
     exchange: NYM
     months: [F, G, H, J, K, M, N, Q, U, V, X, Z]
     divisor: 1
     unit: "$/MMBtu"
+    bushel: false
+    cftc: "023651"           # CFTC Commitments of Traders market code
+  usdbrl:
+    name: Dollar / Brazilian Real
+    root: USDBRL
+    ticker: "BRL=X"          # spot exchange rate (reais per US dollar), not a futures contract
+    months: []
+    divisor: 1
+    unit: "R$ per $"
+    bushel: false
+  dollar_index:
+    name: US Dollar Index
+    root: DXY
+    ticker: "DX-Y.NYB"
+    months: []
+    divisor: 1
+    unit: "index"
     bushel: false
   live_cattle:
     name: Live Cattle
@@ -109,6 +137,7 @@ commodities:
     divisor: 1
     unit: "¢/lb"
     bushel: false
+    cftc: "057642"           # CFTC Commitments of Traders market code
 
 # Overbought / oversold badge on each tile (Relative Strength Index).
 indicators:

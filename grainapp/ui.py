@@ -14,10 +14,18 @@ FRACTIONS = {0: "", 1: "¼", 2: "½", 3: "¾"}
 
 
 def setup_page(title: str, icon: str = "🌽"):
-    st.set_page_config(page_title=title, page_icon=icon, layout="wide")
+    """Shared sidebar for every page (page config + navigation live in Home.py)."""
+    from . import auth
     cfg = get_cfg()
-    _password_gate(cfg)
+    user = auth.current_user(cfg)
     with st.sidebar:
+        if user:
+            st.caption(f"Signed in as **{user['display_name']}**")
+            if st.button("Sign out", width="stretch"):
+                auth.sign_out()
+        elif not auth.is_open(cfg):
+            st.page_link("views/login.py", label="My contracts (sign in)", icon="🔒")
+        st.divider()
         st.caption(f"Data source: **{cfg.get('data_provider', 'yahoo')}**")
         if cfg.get("data_provider") == "demo":
             st.warning("DEMO mode: prices are made up.", icon="🧪")
@@ -94,21 +102,6 @@ def no_arrow() -> dict:
     """Hide the up/down arrow on informational st.metric deltas (newer Streamlit only)."""
     import inspect
     return {"delta_arrow": "off"} if "delta_arrow" in inspect.signature(st.metric).parameters else {}
-
-
-def _password_gate(cfg):
-    """If secrets.yaml has app_password, ask for it once per browser session."""
-    pw = (cfg.get("secrets") or {}).get("app_password")
-    if not pw or st.session_state.get("authed"):
-        return
-    st.title("🌽 Grain Dashboard")
-    entered = st.text_input("Password", type="password")
-    if entered:
-        if entered == str(pw):
-            st.session_state["authed"] = True
-            st.rerun()
-        st.error("Wrong password.")
-    st.stop()
 
 
 # Plotly toolbar with drawing tools (lines, freehand, boxes, eraser)

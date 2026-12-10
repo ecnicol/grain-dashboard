@@ -58,3 +58,28 @@ def secret(cfg: dict, *keys, default=""):
             return default
         node = node.get(k)
     return node if node not in (None, "") else default
+
+
+# ---------------------------------------------------------------- saving (Settings page)
+def _dump(path: Path, data: dict, header: str):
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(header)
+        yaml.safe_dump(data, f, sort_keys=False, allow_unicode=True, default_flow_style=False)
+    tmp.replace(path)
+
+
+def save_config(cfg: dict):
+    """Write settings to DATA_DIR/config.yaml (secrets are kept separately)."""
+    data = {k: v for k, v in cfg.items() if k != "secrets"}
+    _dump(DATA_DIR / "config.yaml", data,
+          "# Grain Dashboard settings. Edited from the Settings page; you can also edit by hand.\n")
+
+
+def save_secrets(sec: dict):
+    _dump(DATA_DIR / "secrets.yaml", sec,
+          "# Keys and passwords for the Grain Dashboard. Never share this file.\n")
+    try:
+        os.chmod(DATA_DIR / "secrets.yaml", 0o600)
+    except OSError:
+        pass
