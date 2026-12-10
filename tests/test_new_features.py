@@ -90,3 +90,13 @@ def test_replace_sales_keeps_sync_ids():
                                     "bushels": 5000, "cash_price": 4.8}]))
     again = db.load_sales().iloc[0]
     assert again["ext_id"] == first["ext_id"] and int(again["ledger_id"]) == 7
+
+
+def test_old_config_gets_new_defaults():
+    from grainapp.config import _fill_defaults
+    old = {"commodities": {"corn": {"root": "ZC", "name": "My corn"}}, "data_provider": "yahoo"}
+    new = {"commodities": {"corn": {"root": "ZC", "name": "Corn", "cftc": "002602"},
+                           "usdbrl": {"root": "USDBRL"}}, "data_provider": "demo", "cftc_extra": 1}
+    out = _fill_defaults(old, new)
+    assert out["commodities"]["corn"] == {"root": "ZC", "name": "My corn", "cftc": "002602"}
+    assert "usdbrl" in out["commodities"] and out["data_provider"] == "yahoo" and out["cftc_extra"] == 1

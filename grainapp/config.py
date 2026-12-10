@@ -37,8 +37,21 @@ def _read_yaml(path: Path) -> dict:
         return yaml.safe_load(f) or {}
 
 
+def _fill_defaults(user: dict, defaults: dict) -> dict:
+    """Add settings that new versions bring (new commodities, CFTC codes, ...) to the
+    user's own config.yaml without changing anything already set there."""
+    for k, v in defaults.items():
+        if k not in user:
+            user[k] = v
+        elif isinstance(user[k], dict) and isinstance(v, dict):
+            _fill_defaults(user[k], v)
+    return user
+
+
 def load_config() -> dict:
     cfg = _read_yaml(_pick("config.yaml"))
+    if _pick("config.yaml") != ROOT / "config.yaml":
+        cfg = _fill_defaults(cfg, _read_yaml(ROOT / "config.yaml"))
     cfg["secrets"] = _read_yaml(_pick("secrets.yaml"))
     cfg.setdefault("commodities", {})
     cfg.setdefault("locations", [])
