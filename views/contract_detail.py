@@ -8,6 +8,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from grainapp import auth, cot, db, indicators, market, ui
+from grainapp.contracts import continuous_contract, roll_dates
 
 cfg = ui.setup_page("Contract Detail", "📈")
 coms = cfg["commodities"]
@@ -27,6 +28,9 @@ for c in market.board_contracts(cfg):  # include pinned tiles further out than t
     if c.commodity == commodity and c not in curve:
         curve.append(c)
 curve.sort(key=lambda c: c.sort_key)
+cont = continuous_contract(commodity, coms[commodity])
+if cont is not None:
+    curve.insert(0, cont)   # rolling front-month history, first in the list
 q, warn = ui.quotes(cfg, curve)
 price_of = dict(zip(q["symbol"], q["last"]))
 
@@ -34,23 +38,27 @@ price_of = dict(zip(q["symbol"], q["last"]))
 wanted = st.session_state.get("detail_symbol")
 current = st.session_state.get("detail_contract")
 if current not in curve:
-    current = next((c for c in curve if c.code == wanted), curve[0])
+    current = next((c for c in curve if c.code == wanted), next((c for c in curve if not c.continuous), curve[0]))
     st.session_state["detail_contract"] = current
 
 
 def month_label(c):
     base = st.session_state.get("detail_contract", current)
+    if c.continuous:
+        return f"Spot (continuous front month)  ·  {ui.fmt_price(price_of.get(c.code), bu)}" + \
+            ("  ·  selected" if c == base else "")
     if c == base:
         return f"{c.label} ({c.code})  ·  {ui.fmt_price(price_of.get(c.code), bu)}  ·  selected"
     a, b = price_of.get(c.code), price_of.get(base.code)
-    if a is None or b is None or pd.isna(a) or pd.isna(b):
-        return f"{c.label} ({c.code})"
+    if a is None or b is None or pd.isna(a) or pd.isna(b) or base.continuous:
+        return f"{c.label} ({c.code})" + (f"  ·  {ui.fmt_price(a, bu)}" if a is not None and not pd.isna(a) else "")
     return f"{c.label} ({c.code})  ·  {ui.fmt_price(a, bu)}  ·  {ui.fmt_change(a - b, bu)} vs {base.label}"
 
 
 contract = c2.selectbox("Contract month  (spread shown vs. the selected month)", curve,
                         format_func=month_label, key="detail_contract")
-days = c3.selectbox("History", [90, 180, 365, 730], index=2, format_func=lambda d: f"{d // 30} months")
+days = c3.selectbox("History", [90, 180, 365, 730, 1825, 3650], index=2,
+                    format_func=lambda d: f"{d // 30} months" if d < 1000 else f"{d // 365} years")
 st.session_state["detail_commodity"], st.session_state["detail_symbol"] = commodity, contract.code
 
 st.title(f"{coms[commodity]['name']} — {contract.label}")
@@ -58,7 +66,7 @@ if warn:
     st.warning(warn, icon="⚠️")
 
 row = q[q["symbol"] == contract.code]
-hist, hwarn = ui.history(cfg, contract, max(days, 400))
+hist, hwarn = ui.history(cfg, contract, max(days, 400) + (60 if days > 400 else 0))
 if hwarn and not warn:
     st.info(hwarn)
 hist = hist.copy()
@@ -99,7 +107,7 @@ with tab_chart:
     ma20 = o[2].checkbox("20-day", True)
     ma50 = o[3].checkbox("50-day")
     show_rsi = o[4].checkbox("RSI", True)
-    show_sales = o[5].checkbox("My sales", True) if private else False
+    show_sales = o[5].checkbox("My sales", True) if private and not contract.continuous else False
 
     h = hist[hist["date"] >= (pd.Timestamp.today() - pd.Timedelta(days=days)).date()]
     fig = make_subplots(rows=2 if show_rsi else 1, cols=1, shared_xaxes=True, vertical_spacing=0.03,
@@ -148,11 +156,21 @@ with tab_chart:
         for lvl, clr in ((ind["overbought"], "#cf222e"), (ind["oversold"], "#1a7f37")):
             fig.add_hline(y=lvl, line=dict(color=clr, dash="dot", width=1), row=2, col=1)
         fig.update_yaxes(range=[0, 100], title_text="RSI", row=2, col=1)
+    if contract.continuous and not h.empty:
+        rolls = roll_dates(commodity, coms[commodity], [d for d in pd.bdate_range(h["date"].min(), h["date"].max()).date])
+        for d, nxt in rolls:
+            fig.add_vline(x=pd.Timestamp(d), line=dict(color="#8c959f", width=1, dash="dot"), row="all", col=1)
+            fig.add_annotation(x=pd.Timestamp(d), y=1, yref="y domain", text=f"→ {nxt.label[:3]}",
+                               showarrow=False, font=dict(size=10, color="#8c959f"), yanchor="bottom")
     fig.update_yaxes(title_text=unit, row=1, col=1)
     fig.update_xaxes(rangeslider_visible=False)
     ui.draw_layout(fig, mouse == "Draw lines", contract.code)
     fig.update_layout(height=640 if show_rsi else 520)
     st.plotly_chart(fig, width="stretch", config=ui.DRAW_CONFIG, key=f"chart_{contract.code}")
+    if contract.continuous:
+        st.caption("Spot (continuous) strings each front month together, rolling to the next month as one expires "
+                   "(dotted lines, approximate). A jump on a roll day is the spread between the two months, "
+                   "not a real market move.")
     st.caption("✏️ **Draw lines** mode: click-drag to draw. The toolbar (top-right of the chart) also has "
                "freehand, box and eraser tools. Drawings made this way are temporary. To keep a line, add it on "
                "the **Saved lines** tab.")
@@ -260,7 +278,7 @@ with tab_cot:
 
 # ============================================================== curve
 with tab_curve:
-    cq = q.dropna(subset=["last"]).sort_values("sort")
+    cq = q[~q["symbol"].str.endswith("=F")].dropna(subset=["last"]).sort_values("sort")
     base_px = price_of.get(contract.code)
     fig2 = go.Figure(go.Scatter(x=cq["contract"], y=cq["last"], mode="lines+markers+text",
                                 text=[ui.fmt_price(v, bu) for v in cq["last"]], textposition="top center"))

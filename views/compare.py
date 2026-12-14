@@ -5,6 +5,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from grainapp import market, ui
+from grainapp.contracts import continuous_contract
 
 cfg = ui.setup_page("Compare", "🔀")
 st.title("🔀 Compare")
@@ -13,7 +14,8 @@ coms = cfg["commodities"]
 # Everything you can pick: every listed month of every commodity, plus your tiles
 options = []
 for k in coms:
-    options += market.curve_contracts(cfg, k)
+    cc = continuous_contract(k, coms[k])
+    options += ([cc] if cc else []) + market.curve_contracts(cfg, k)
 for c in market.board_contracts(cfg):
     if c not in options:
         options.append(c)
@@ -28,7 +30,8 @@ default = [c.code for c in market.board_contracts(cfg)[:2]]
 a, b = st.columns([4, 1])
 picked = a.multiselect("Contracts to compare (type to search)", list(by_code), default=default,
                        format_func=lambda s: name(by_code[s]), max_selections=8)
-days = b.selectbox("Period", [90, 180, 365, 730], index=2, format_func=lambda d: f"{d // 30} months")
+days = b.selectbox("Period", [90, 180, 365, 730, 1825, 3650], index=2,
+                   format_func=lambda d: f"{d // 30} months" if d < 1000 else f"{d // 365} years")
 if len(picked) < 2:
     st.info("Pick at least two contracts.")
     st.stop()

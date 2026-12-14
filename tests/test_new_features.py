@@ -100,3 +100,17 @@ def test_old_config_gets_new_defaults():
     out = _fill_defaults(old, new)
     assert out["commodities"]["corn"] == {"root": "ZC", "name": "My corn", "cftc": "002602"}
     assert "usdbrl" in out["commodities"] and out["data_provider"] == "yahoo" and out["cftc_extra"] == 1
+
+
+def test_continuous_contract_and_rolls():
+    from grainapp.contracts import contract_from_code, continuous_contract, roll_dates
+    cfg = load_config()
+    corn = cfg["commodities"]["corn"]
+    c = continuous_contract("corn", corn)
+    assert c.code == "ZC=F" and c.yahoo_symbol == "ZC=F" and c.label == "Spot (continuous)"
+    assert contract_from_code(cfg, "ZC=F") == c
+    assert continuous_contract("usdbrl", cfg["commodities"]["usdbrl"]) is None
+    days = pd.bdate_range("2026-11-01", "2027-01-31").date
+    rolls = roll_dates("corn", corn, days)
+    # corn: Dec rolls to Mar mid-December
+    assert [(str(d), r.label) for d, r in rolls] == [("2026-12-15", "Mar 27")]

@@ -20,6 +20,7 @@ class Contract:
     month_code: str     # "Z"  ("" for a spot market like USD/BRL)
     year: int           # 4-digit, e.g. 2026
     ticker: str = ""    # spot markets only: the Yahoo ticker, e.g. "BRL=X"
+    continuous: bool = False   # rolling front-month series (Yahoo "ZC=F")
 
     @property
     def is_spot(self) -> bool:
@@ -38,6 +39,8 @@ class Contract:
         """Human label, e.g. 'Dec 26'."""
         if self.is_spot:
             return "Spot"
+        if self.continuous:
+            return "Spot (continuous)"
         return f"{MONTH_NAMES[self.month_num - 1]} {self.yy}"
 
     @property
@@ -45,23 +48,31 @@ class Contract:
         """Exchange-style code, e.g. 'ZCZ26' (spot markets: the root, e.g. 'USDBRL')."""
         if self.is_spot:
             return self.root
+        if self.continuous:
+            return f"{self.root}=F"
         return f"{self.root}{self.month_code}{self.yy}"
 
     @property
     def yahoo_symbol(self) -> str:
         if self.is_spot:
             return self.ticker
+        if self.continuous:
+            return f"{self.root}=F"
         return f"{self.code}.{self.exchange}"
 
     @property
     def barchart_symbol(self) -> str:
         if self.is_spot:
             return {"USDBRL": "^USDBRL", "DXY": "$DXY"}.get(self.root, self.root)
+        if self.continuous:
+            return f"{self.root}*0"     # Barchart's nearby-month notation
         return self.code
 
     @property
     def sort_key(self) -> tuple:
-        return (0, 0) if self.is_spot else (self.year, self.month_num)
+        if self.is_spot:
+            return (0, 0)
+        return (0, 1) if self.continuous else (self.year, self.month_num)
 
 
 def is_live(month_num: int, year: int, today: date | None = None) -> bool:
@@ -75,6 +86,25 @@ def is_live(month_num: int, year: int, today: date | None = None) -> bool:
 
 def spot_contract(key: str, spec: dict) -> Contract:
     return Contract(key, spec["root"], spec.get("exchange", ""), "", 0, spec["ticker"])
+
+
+def continuous_contract(key: str, spec: dict) -> Contract | None:
+    """Rolling front-month series for a futures market (None for spot markets like USD/BRL)."""
+    if spec.get("ticker"):
+        return None
+    return Contract(key, spec["root"], spec.get("exchange", ""), "", 0, continuous=True)
+
+
+def roll_dates(key: str, spec: dict, days) -> list[tuple]:
+    """Approximate days the continuous series moves to the next month:
+    [(date, Contract it rolled to), ...], using the same expiry rule as listed_contracts."""
+    out, prev = [], None
+    for d in days:
+        fc = front_contract(key, spec, d)
+        if prev is not None and fc != prev:
+            out.append((d, fc))
+        prev = fc
+    return out
 
 
 def listed_contracts(key: str, spec: dict, n: int = 8, today: date | None = None) -> list[Contract]:
@@ -160,6 +190,12 @@ def code_for_month(month_num: int) -> str:
 def contract_from_code(cfg: dict, code: str) -> Contract | None:
     """'ZCZ26' -> Contract for corn Dec 2026 (uses roots from config)."""
     if not code:
+        return None
+    if str(code).upper().endswith("=F"):
+        root = str(code).upper()[:-2]
+        for key, spec in cfg["commodities"].items():
+            if spec["root"] == root and not spec.get("ticker"):
+                return continuous_contract(key, spec)
         return None
     for key, spec in cfg["commodities"].items():
         if spec.get("ticker") and spec["root"] == str(code).upper():
