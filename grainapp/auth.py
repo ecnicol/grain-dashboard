@@ -1,4 +1,4 @@
-"""Sign-in for the private pages (contracts, bids, alerts, settings).
+"""Sign-in for the private pages (bids, alerts, settings).
 
 Who can sign in, in order:
   1. FarmLedger accounts, if secrets.yaml has ledger.url + ledger.token (same username
@@ -138,7 +138,7 @@ def sign_in(user: dict):
     import time as _t
     st.session_state["user"] = user
     _write_cookie(make_token(user), DAYS * 86400)
-    st.info("Signed in. Opening your contracts…")
+    st.info("Signed in. Opening your bids…")
     _t.sleep(1.5)            # let the browser store the cookie before the page changes
     st.session_state["_after_login"] = True
     st.rerun()
@@ -159,6 +159,6 @@ def require(cfg):
             st.warning("No login is set up yet, so anyone who can open this site can see this page. "
                        "Set one up under **Settings → Sign-in**.", icon="🔓")
         return current_user(cfg)
-    st.info("This page is private. Sign in to see your contracts, bids and settings.", icon="🔒")
+    st.info("This page is private. Sign in to see your bids and settings.", icon="🔒")
     st.page_link("views/login.py", label="Sign in", icon="🔑")
     st.stop()

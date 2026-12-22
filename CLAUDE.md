@@ -2,7 +2,7 @@
 
 - Python 3.12 + Streamlit multipage app. `Home.py` is the router (`st.navigation`); pages are in `views/`.
   Private pages call `auth.require(cfg)`; public pages hide private bits unless `auth.allowed(cfg)`.
-  Core logic in `grainapp/` (config, contracts, providers, market, db, marketing, alerts,
+  Core logic in `grainapp/` (config, contracts, providers, market, db, alerts,
   indicators, bidparse, bidintake, ocr, auth, ledger, cot, receiver).
 - Prices are stored and shown in display units ($/bu for grains); providers return raw
   exchange units (grains in cents) and `market.py` divides by `divisor` from config.yaml.
@@ -15,6 +15,6 @@
   new format.
 - Run `GRAIN_PROVIDER=demo python -m pytest -q tests` before pushing. Every push to `main`
   builds `ghcr.io/ecnicol/grain-dashboard:latest`; the NAS picks it up on Redeploy.
-- FarmLedger sync sends only the cash price; futures/basis stay here. FarmLedger's API is
-  `/api/grain/*` (Bearer key from FarmLedger Settings → Grain app).
+- Sales are kept only in FarmLedger; `ledger.py` sends it the August corn and soybean prices. The API is
+  `/api/grain/*` (Bearer key from FarmLedger Settings → Grain site).
 - Planned: price cross-check against a second source when Barchart is available.

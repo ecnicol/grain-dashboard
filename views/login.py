@@ -1,4 +1,4 @@
-"""Sign in to see your contracts, bids, alerts and settings."""
+"""Sign in to see your bids, alerts and settings."""
 import time
 
 import streamlit as st
@@ -10,7 +10,7 @@ st.title("🔑 Sign in")
 
 if auth.current_user(cfg):
     st.success(f"Signed in as {auth.current_user(cfg)['display_name']}.")
-    st.page_link("views/marketing.py", label="Go to My Contracts", icon="🧾")
+    st.page_link("views/cash_bids.py", label="Go to Cash Bids & Basis", icon="🏷️")
     st.stop()
 
 m = auth.method(cfg)
@@ -30,7 +30,7 @@ if go:
     user, err = auth.check_password(cfg, username.strip(), password)
     if user:
         st.session_state["login_fails"] = 0
-        auth.sign_in(user)   # sets the cookie and reloads into My Contracts
+        auth.sign_in(user)   # sets the cookie and reloads into Cash Bids
     else:
         st.session_state["login_fails"] = tries + 1
         time.sleep(1)

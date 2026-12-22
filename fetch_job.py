@@ -17,7 +17,7 @@ import argparse
 import sys
 from datetime import datetime
 
-from grainapp import alerts, db, market
+from grainapp import alerts, db, ledger, market
 from grainapp.config import load_config
 from grainapp.contracts import contract_from_code
 
@@ -32,10 +32,11 @@ def main():
     contracts = set(market.board_contracts(cfg))
     for key in cfg["commodities"]:
         contracts.update(market.curve_contracts(cfg, key))
-    for sym in list(db.load_alerts().get("symbol", [])) + list(db.load_sales().get("futures_symbol", [])):
+    for sym in db.load_alerts().get("symbol", []):
         c = contract_from_code(cfg, sym)
         if c:
             contracts.add(c)
+    contracts.update(ledger.august_contracts(cfg).values())
     contracts = sorted(contracts, key=lambda c: (c.commodity, c.sort_key))
 
     q, warning = market.fetch_quotes(cfg, contracts)
@@ -58,14 +59,6 @@ def main():
             except Exception as e:
                 print(f"  history {c.code}: failed ({e})")
 
-    # FarmLedger contract sync
-    from grainapp import ledger
-    if ledger.configured(cfg):
-        try:
-            print("  " + ledger.sync(cfg))
-        except Exception as e:
-            print("  FarmLedger sync failed:", e)
-
     # Forwarded bid texts (Google Sheet): save clean bids, leave the rest for review
     from grainapp import bidintake
     from grainapp.config import secret
@@ -84,6 +77,11 @@ def main():
         print("  price check failed: not checking alerts")
         return 1
     prices = {s: p for s, p in zip(q["symbol"], q["last"]) if s not in chk["bad"]}
+    if ledger.configured(cfg):
+        try:
+            print("  " + ledger.send_august(cfg, prices))
+        except Exception as e:
+            print("  August prices not sent to FarmLedger:", e)
     fired = alerts.check_alerts(cfg, prices, send=not args.no_send)
     for f in fired:
         print("  ALERT:", f)

@@ -24,7 +24,7 @@ def setup_page(title: str, icon: str = "🌽"):
             if st.button("Sign out", width="stretch"):
                 auth.sign_out()
         elif not auth.is_open(cfg):
-            st.page_link("views/login.py", label="My contracts (sign in)", icon="🔒")
+            st.page_link("views/login.py", label="My farm (sign in)", icon="🔒")
         st.divider()
         st.caption(f"Data source: **{cfg.get('data_provider', 'yahoo')}**")
         if cfg.get("data_provider") == "demo":

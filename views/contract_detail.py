@@ -1,5 +1,5 @@
 """Detail view for one futures contract: chart (with drawing tools, saved lines, RSI),
-forward curve, your sales and local basis."""
+forward curve and local basis."""
 from datetime import date
 
 import pandas as pd
@@ -85,29 +85,26 @@ if not row.empty:
     m[5].markdown(f"<div style='font-size:0.875rem'>Momentum</div>", unsafe_allow_html=True)
     m[5].markdown(f"### :{color}[{label.replace(' · ', '<br>')}]", unsafe_allow_html=True)
 
-private = auth.allowed(cfg)   # your sales, alerts and saved lines show only after signing in
+private = auth.allowed(cfg)   # your alerts and saved lines show only after signing in
 if private:
-    sales = db.load_sales()
-    my_sales = sales[sales["futures_symbol"] == contract.code] if not sales.empty else sales
     alerts = db.load_alerts()
     my_alerts = alerts[(alerts["symbol"] == contract.code) & (alerts["active"] == 1)] if not alerts.empty else alerts
     lines = db.load_lines(contract.code)
     tab_chart, tab_lines, tab_curve, tab_cot, tab_mine = st.tabs(
-        ["📈 Price chart", "📏 Saved lines", "📊 Forward curve", "🏦 Fund positions", "🧾 My contracts & basis"])
+        ["📈 Price chart", "📏 Saved lines", "📊 Forward curve", "🏦 Fund positions", "🏷️ Local basis"])
 else:
-    my_sales = my_alerts = lines = pd.DataFrame()
+    my_alerts = lines = pd.DataFrame()
     tab_chart, tab_curve, tab_cot = st.tabs(["📈 Price chart", "📊 Forward curve", "🏦 Fund positions"])
     tab_lines = tab_mine = None
 
 # ============================================================== chart
 with tab_chart:
-    o = st.columns([2, 2, 1, 1, 1, 1])
+    o = st.columns([2, 2, 1, 1, 1])
     style = o[0].radio("Style", ["Candles", "Line"], horizontal=True, label_visibility="collapsed")
     mouse = o[1].radio("Mouse", ["Zoom / pan", "Draw lines"], horizontal=True, label_visibility="collapsed")
     ma20 = o[2].checkbox("20-day", True)
     ma50 = o[3].checkbox("50-day")
     show_rsi = o[4].checkbox("RSI", True)
-    show_sales = o[5].checkbox("My sales", True) if private and not contract.continuous else False
 
     h = hist[hist["date"] >= (pd.Timestamp.today() - pd.Timedelta(days=days)).date()]
     fig = make_subplots(rows=2 if show_rsi else 1, cols=1, shared_xaxes=True, vertical_spacing=0.03,
@@ -122,14 +119,6 @@ with tab_chart:
             ma = hist.set_index("date")["close"].rolling(n).mean().reindex(h["date"])
             fig.add_scatter(x=h["date"], y=ma.values, mode="lines", name=f"{n}-day avg",
                             line=dict(width=1.5), row=1, col=1)
-    if show_sales and not my_sales.empty:
-        s = my_sales.dropna(subset=["futures_price"])
-        fig.add_scatter(x=s["sale_date"], y=s["futures_price"], mode="markers", name="My sales",
-                        marker=dict(size=(s["bushels"].fillna(5000) / 2500).clip(8, 28),
-                                    symbol="diamond", line=dict(width=1, color="black")),
-                        text=[f"{b:,.0f} bu · {t} · {by}" for b, t, by in
-                              zip(s["bushels"].fillna(0), s["contract_type"], s["buyer"])],
-                        hovertemplate="%{x}<br>%{y}<br>%{text}<extra></extra>", row=1, col=1)
     for _, a in my_alerts.iterrows():
         fig.add_hline(y=a["target"], line_dash="dot", row=1, col=1,
                       annotation_text=f"🔔 {a['name']}")
@@ -299,18 +288,6 @@ with tab_curve:
 # ============================================================== mine
 if tab_mine is not None:
     with tab_mine:
-        st.subheader(f"My contracts tied to {contract.label}")
-        if my_sales.empty:
-            st.info("None yet. Add them on the **Marketing** page.")
-        else:
-            last = row.iloc[0]["last"] if not row.empty else None
-            t = my_sales[["sale_date", "buyer", "contract_type", "bushels", "futures_price",
-                          "basis", "cash_price", "delivery_start", "notes"]].copy()
-            if last is not None:
-                t["vs today's futures"] = (t["futures_price"] - last).round(4)
-            st.dataframe(t, hide_index=True, width="stretch")
-            st.caption(f"{my_sales['bushels'].sum():,.0f} bu tied to this futures month.")
-
         if bu:
             st.subheader("Local basis against this month")
             bids = db.load_cash_bids()

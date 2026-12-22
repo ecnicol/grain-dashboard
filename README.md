@@ -1,11 +1,11 @@
 # Grain Dashboard
 
-Futures, cash bids and basis, fund positions, spreads and your grain contracts in one place.
+Futures, cash bids and basis, fund positions and spreads in one place.
 It runs on the NAS at **grain.chuckery.com**; you only use a web browser.
 
 - **Public pages** (anyone with the link): Market Board, Contract Detail, Spreads, Compare.
-- **Private pages** (signed in): My Contracts, Cash Bids & Basis, Alerts, Settings.
-  Click **My contracts (sign in)** in the side menu. You sign in with your **FarmLedger**
+- **Private pages** (signed in): Cash Bids & Basis, Alerts, Settings.
+  Click **My farm (sign in)** in the side menu. You sign in with your **FarmLedger**
   username and password, and the app remembers this browser for 30 days.
 
 ## Run it on the NAS
@@ -30,7 +30,7 @@ Your data and settings live in `/docker/grain-dashboard/data` and updates never 
 
 Until sign-in is set up, the private pages are open to anyone, and a yellow warning says so.
 
-1. **FarmLedger** (sign-in and contract sync): in FarmLedger go to Settings → Grain app →
+1. **FarmLedger** (sign-in and August prices): in FarmLedger go to Settings → Grain site →
    *Make a key* and copy it. In this app go to Settings → Connections → FarmLedger, keep the
    address `http://host.docker.internal:3000`, paste the key, then *Test* and *Save*. From then on
    you sign in with your FarmLedger login.
@@ -39,18 +39,15 @@ Until sign-in is set up, the private pages are open to anyone, and a yellow warn
 3. **Notifications:** ntfy topic (free phone app) and/or email; *Send test notification*.
 4. **Storage costs:** used by Spreads for "% of full carry".
 
-## Contracts and FarmLedger
+## FarmLedger
 
-Enter contracts on **My Contracts**, either by hand, by editing the table, or by importing your spreadsheet.
-FarmLedger gets each contract with only the **cash price**, which is filled in once the contract is fully
-priced (cash, or futures + basis). Futures, basis and contract type stay here.
+Your sales and contracts are kept in FarmLedger, on Farm → Grain. This site only sends it one August price
+for corn and one for soybeans, which it uses for bushels you haven't sold:
 
-- Contracts entered in FarmLedger come over here as "From FarmLedger"; nothing is entered twice.
-- Deleting a contract here cancels it in FarmLedger.
-- In FarmLedger, grain checks are linked to their contract (on the check, or in a batch on
-  Farm → Grain → "Grain checks not linked"). Paid bushels, paid dollars and delivered status
-  show up here on the next sync.
-- Sync runs on every save and every scheduler run; the **Sync now** button runs it on demand.
+- the best cash bid for August delivery from the last 14 days, and
+- September corn and August soybean futures (corn has no August futures), used with your basis when there's no bid.
+
+They go over on every scheduler run. Contracts typed into this app before stay in its database but aren't shown.
 
 ## Bid texts and pictures
 
@@ -78,10 +75,9 @@ at or after delivery. Missing basis is worked out from **live** futures only, ne
 | Page | What it does |
 |---|---|
 | **Market Board** | Tiles you choose. The front month is labeled **Spot**. Each tile has an RSI badge, a CFTC fund-position line, and (for soybeans) the price in reais. A price check compares the front month with Yahoo's continuous contract and flags stale data. |
-| **Contract Detail** | Chart with averages, RSI and drawing tools, the forward curve, **Fund positions** (managed-money net vs. price). Your sales and saved lines show only when signed in. |
+| **Contract Detail** | Chart with averages, RSI and drawing tools, the forward curve, **Fund positions** (managed-money net vs. price). Your saved lines show only when signed in. |
 | **Spreads** | Any two months of a commodity, this year against past years on the same calendar; carry vs. full carry. |
 | **Compare** | Several contracts on one chart (%, prices, spread, ratio). USD/BRL and the dollar index can be added. |
-| **My Contracts** | Contracts, % sold, averages, open HTA/basis pieces, FarmLedger status and paid bushels. |
 | **Cash Bids & Basis** | Bids by delivery point net of freight, basis history, texts and pictures. |
 | **Alerts** | Futures, cash or basis targets → ntfy and/or email. Alerts don't fire on prices that fail the price check. |
 | **Settings** | Everything above, without editing files. |
@@ -101,13 +97,13 @@ at or after delivery. Missing basis is worked out from **live** futures only, ne
 Home.py                 router: public/private page list
 views/                  the pages
 grainapp/auth.py        sign-in (FarmLedger or app password), 30-day cookie
-grainapp/ledger.py      FarmLedger contract sync
+grainapp/ledger.py      link to FarmLedger: August prices
 grainapp/cot.py         CFTC fund positions
 grainapp/receiver.py    /api/bids endpoint for MacroDroid (port 8502, scheduler container)
 grainapp/market.py      quotes, unit conversion, price cross-check
 grainapp/contracts.py   contract months, spot instruments, energy roll
 grainapp/bidparse.py    bid text formats
-fetch_job.py            scheduled job: prices, alerts, CFTC, FarmLedger sync
+fetch_job.py            scheduled job: prices, alerts, CFTC, August prices to FarmLedger
 ```
 
 Tests: `GRAIN_PROVIDER=demo python -m pytest -q tests`.
