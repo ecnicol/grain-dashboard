@@ -156,7 +156,7 @@ with t_sign:
     m = auth.method(load_config())
     st.markdown({"ledger": "Sign-in uses your **FarmLedger** usernames and passwords.",
                  "password": "Sign-in uses the **app password** below.",
-                 "open": "**No sign-in is set up.** Anyone who can open the site can see your contracts."}[m])
+                 "open": "**No sign-in is set up.** Anyone who can open the site can see your bids and settings."}[m])
     st.caption("To use FarmLedger logins, fill in the FarmLedger connection under **Connections**. "
                "The app password is a backup that also works if FarmLedger is down.")
     with st.form("pw_form"):
@@ -181,13 +181,13 @@ with t_sign:
 with t_conn:
     led = sec.get("ledger") or {}
     br = sec.get("bid_receiver") or {}
-    st.markdown("**FarmLedger** (sign-in and contract sync)")
-    st.caption("In FarmLedger: Settings → Grain app → Create key. Paste it here. The address on the NAS is "
+    st.markdown("**FarmLedger** (sign-in and August prices)")
+    st.caption("In FarmLedger: Settings → Grain site → Make a key. Paste it here. The address on the NAS is "
                "normally `http://host.docker.internal:3000`.")
     with st.form("ledger_form"):
         a, b = st.columns(2)
         lurl = a.text_input("FarmLedger address", led.get("url", "http://host.docker.internal:3000"))
-        ltok = b.text_input("Grain app key from FarmLedger", type="password",
+        ltok = b.text_input("Key from FarmLedger", type="password",
                             placeholder="(set; leave blank to keep)" if led.get("token") else "")
         if st.form_submit_button("💾 Save", type="primary"):
             led["url"] = lurl.strip()

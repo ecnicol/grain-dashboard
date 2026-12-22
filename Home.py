@@ -18,7 +18,6 @@ markets = [
     st.Page("views/compare.py", title="Compare", icon="🔀"),
 ]
 my_farm = [
-    st.Page("views/marketing.py", title="My Contracts", icon="🧾"),
     st.Page("views/cash_bids.py", title="Cash Bids & Basis", icon="🏷️"),
     st.Page("views/alerts.py", title="Alerts", icon="🔔"),
     st.Page("views/settings.py", title="Settings", icon="⚙️"),
@@ -32,5 +31,5 @@ else:
 
 pg = st.navigation(nav)
 if user and st.session_state.pop("_after_login", False):
-    st.switch_page("views/marketing.py")   # just signed in: open My Contracts
+    st.switch_page("views/cash_bids.py")   # just signed in: open Cash Bids
 pg.run()

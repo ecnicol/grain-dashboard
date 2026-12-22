@@ -62,34 +62,26 @@ def test_read_body_formats():
     assert receiver.read_body(b"plain bid", "text/plain") == ("plain bid", "")
 
 
-# ---------------------------------------------------------------- FarmLedger sync
-def test_ledger_price_only_when_priced():
-    assert ledger.ledger_price({"cash_price": 4.73}) == 4.73
-    assert ledger.ledger_price({"futures_price": 4.5, "basis": -0.25}) == 4.25
-    assert ledger.ledger_price({"futures_price": 4.5, "basis": float("nan")}) is None
+# ---------------------------------------------------------------- August prices for FarmLedger
+def test_august_contracts_roll_after_august():
+    cfg = load_config()
+    codes = lambda d: {k: c.code for k, c in ledger.august_contracts(cfg, d).items()}
+    assert codes(date(2026, 12, 22)) == {"corn": "ZCU27", "soybeans": "ZSQ27"}
+    assert codes(date(2027, 8, 31)) == {"corn": "ZCU27", "soybeans": "ZSQ27"}
+    assert codes(date(2027, 9, 1)) == {"corn": "ZCU28", "soybeans": "ZSQ28"}
 
 
-def test_payload_cash_price_only():
-    p = ledger._payload({"ext_id": "x1", "ledger_id": float("nan"), "crop": "Corn", "crop_year": 2026.0,
-                         "buyer": "POET Marion", "contract_no": 123, "bushels": 5000, "futures_price": 4.5,
-                         "basis": 0.2, "cash_price": float("nan"), "futures_month": "Mar 27",
-                         "contract_type": "Basis", "delivery_end": "2027-03-31 00:00:00", "notes": None})
-    assert p == {"ext_id": "x1", "id": None, "crop": "Corn", "crop_year": 2026, "buyer": "POET Marion",
-                 "contract_no": "123", "bushels": 5000.0, "price": 4.7, "delivery_date": "2027-03-31",
-                 "notes": "Basis · Mar 27 futures"}
-    assert ledger._payload({"ext_id": "x", "crop": "", "crop_year": 2026, "bushels": 1}) is None
-
-
-def test_replace_sales_keeps_sync_ids():
-    db.init_db()
-    db.replace_sales(pd.DataFrame([{"crop": "Corn", "crop_year": 2026, "buyer": "POET", "contract_no": "A1",
-                                    "bushels": 5000, "cash_price": 4.7}]))
-    first = db.load_sales().iloc[0]
-    db.execute("UPDATE sales SET ledger_id=7 WHERE id=?", (int(first["id"]),))
-    db.replace_sales(pd.DataFrame([{"crop": "Corn", "crop_year": 2026, "buyer": "POET", "contract_no": "A1",
-                                    "bushels": 5000, "cash_price": 4.8}]))
-    again = db.load_sales().iloc[0]
-    assert again["ext_id"] == first["ext_id"] and int(again["ledger_id"]) == 7
+def test_august_prices_use_newest_bid_per_location():
+    today = date(2026, 12, 22)
+    row = lambda d, loc, crop, deliv, px: {"bid_date": date.fromisoformat(d), "location": loc, "commodity": crop, "delivery": deliv, "cash_price": px}
+    bids = pd.DataFrame([
+        row("2026-12-21", "POET", "corn", "Aug 27", 4.60), row("2026-12-15", "POET", "corn", "Aug 27", 4.95),
+        row("2026-12-20", "LDC", "corn", "Aug 27", 4.65), row("2026-12-21", "LDC", "corn", "Jan 27", 5.10),
+        row("2026-11-01", "Heritage", "corn", "Aug 27", 5.50), row("2026-12-21", "LDC", "corn", "Cash", 5.20)])
+    out = {r["crop"]: r for r in ledger.august_prices(load_config(), {"ZCU27": 4.8125, "ZSQ27": float("nan")}, bids, today)}
+    assert out["corn"]["bid"] == {"price": 4.65, "location": "LDC", "date": "2026-12-20"}
+    assert out["corn"]["futures"] == {"label": "Sep 27 corn", "price": 4.8125, "date": "2026-12-22"}
+    assert out["soybeans"] == {"crop": "soybeans", "bid": None, "futures": None}
 
 
 def test_old_config_gets_new_defaults():
