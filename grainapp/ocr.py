@@ -113,6 +113,8 @@ def read_bid_picture(file) -> dict:
             continue
         if crop is None:
             continue
+        # Heritage prints a dash for an even basis (0 over), so a lone dash is 0, not missing
+        dash = bool(basis) and re.fullmatch(r"[-\u2013\u2014_~=]+", "".join(basis))
         out["rows"].append({"crop": crop, "delivery": " ".join(deliv), "bid": bid_v,
-                            "basis": _num(basis)})
+                            "basis": 0.0 if dash else _num(basis)})
     return out
