@@ -215,7 +215,7 @@ def parse_text(text: str, cfg: dict, quotes: dict | None = None, received: datet
                 continue
             res.format = "delivery bid basis change"
             start, label = parse_delivery(m["deliv"], today)
-            basis = None if m["basis"] in "-\u2013\u2014" else to_dollars(float(m["basis"]))
+            basis = 0.0 if m["basis"] in "-\u2013\u2014" else to_dollars(float(m["basis"]))
             res.bids.append(finish(cfg, Bid(location, commodity, label, start, float(m["cash"]), basis,
                                             None, None, received.isoformat(timespec="minutes"), "text"),
                                    quotes, today))

@@ -65,8 +65,8 @@ def test_heritage_picture():
     assert got[("corn", "Dec 26")] == (4.61, 0.05, "ZCH27")
     assert got[("corn", "Feb-Mar 27")] == (4.66, 0.10, "ZCH27")
     assert got[("soybeans", "Jan 27")] == (12.69, -0.05, "ZSF27")
-    # no basis printed -> worked out from live March beans
-    assert got[("soybeans", "Feb-Mar 27")] == (12.70, -0.03, "ZSH27")
+    # a dash in the basis column means even
+    assert got[("soybeans", "Feb-Mar 27")] == (12.70, 0.0, "ZSH27")
     assert len(r.bids) == 9
 
 

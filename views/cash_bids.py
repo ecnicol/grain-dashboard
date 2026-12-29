@@ -235,6 +235,11 @@ with tab_history:
                            format_func=lambda k: coms.get(k, {}).get("name", k), key="hist_com")
         sub = bids[bids["commodity"] == com].sort_values("bid_date").copy()
         sub["basis_cents"] = sub["basis"] * 100
+        # one line per elevator needs one delivery period and one (the latest) bid a day
+        counts = sub["delivery"].value_counts()
+        pick = st.selectbox("Delivery period", counts.index.tolist(), key="hist_delivery")
+        sub = sub[sub["delivery"] == pick].sort_values(["bid_date", "id"])
+        sub = sub.groupby(["location", "bid_date"], as_index=False).tail(1)
         what = st.radio("Show", ["Basis (¢)", "Cash price"], horizontal=True)
         fig = px.line(sub, x="bid_date", y="basis_cents" if what.startswith("Basis") else "cash_price",
                       color="location", markers=True, hover_data=["delivery", "futures_symbol"])
